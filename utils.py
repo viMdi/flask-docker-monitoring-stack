@@ -50,11 +50,17 @@ def check_site_availability(url, checked_ip):
 
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) UptimeGuard/1.0", "Host": hostname}
 
-    session = requests.Session()
-    session.mount("https://", host_header_ssl.HostHeaderSSLAdapter())
+    with requests.Session() as session:
+        session.mount("https://", host_header_ssl.HostHeaderSSLAdapter())
 
-    try:
-        response = session.get(target_url, headers=headers, timeout=5, allow_redirects=False)
-        return response, None
-    except Exception as e:
-        return None, str(e)
+        target_url = f"https://{ip_netloc}{path}{query}"
+        try:
+            response = session.get(target_url, headers=headers, timeout=5, allow_redirects=False)
+            return response, None
+        except requests.exceptions.RequestException:
+            target_url = f"http://{ip_netloc}{path}{query}"
+            try:
+                response = session.get(target_url, headers=headers, timeout=5, allow_redirects=False)
+                return response, None
+            except Exception as e:
+                return None, str(e)

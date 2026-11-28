@@ -1,6 +1,7 @@
 import os
 import time
 import psycopg2
+import requests
 from utils import is_safe_url, check_site_availability
 
 
@@ -46,38 +47,45 @@ def check_all():
         for monitor in monitors:
             monitor_id, url, chat_id = monitor
 
-            is_safe, result_data = is_safe_url(url)
-            if not is_safe:
-                print(f"[BLOCKED] {url} - {result_data}")
-                continue
+            try:
+                is_safe, result_data = is_safe_url(url)
+                if not is_safe:
+                    print(f"[BLOCKED] {url} - {result_data}")
+                    continue
 
-            checked_ip = result_data
-            status_code = None
-            is_up = False
+                checked_ip = result_data
+                status_code = None
+                is_up = False
 
-            response, error_msg = check_site_availability(url, checked_ip)
+                response, error_msg = check_site_availability(url, checked_ip)
 
-            if response:
-                status_code = response.status_code
-                if status_code < 400:
-                    is_up = True
-                    print(f"[OK] {url} (Status: {status_code})")
+                if response is not None:
+                    status_code = response.status_code
+                    if status_code < 400:
+                        is_up = True
+                        print(f"[OK] {url} (Status: {status_code})")
+                    else:
+                        print(f"[DOWN] {url} (Status: {status_code})")
+                        send_alert(url, status_code, chat_id)
                 else:
-                    print(f"[DOWN] {url} (Status: {status_code})")
-                    send_alert(url, status_code, chat_id)
-            else:
-                print(f"[ERROR] {url} is unreachable: {error_msg}")
-                send_alert(url, None, chat_id)
+                    print(f"[ERROR] {url} is unreachable: {error_msg}")
+                    send_alert(url, None, chat_id)
 
-            cursor.execute(
-                "INSERT INTO checks (url, status_code, is_up) VALUES (%s, %s, %s);",
-                (url, status_code, is_up),
-            )
-            cursor.execute(
-                "UPDATE monitors SET last_check = NOW() WHERE id = %s;",
-                (monitor_id,),
-            )
-            conn.commit()
+                cursor.execute(
+                    "INSERT INTO checks (url, status_code, is_up) VALUES (%s, %s, %s);",
+                    (url, status_code, is_up),
+                )
+                cursor.execute(
+                    "UPDATE monitors SET last_check = NOW() WHERE id = %s;",
+                    (monitor_id,),
+                )
+                conn.commit()
+            except Exception as e:
+                print(f"[FATAL ERROR] Skipping monitor {url}: {e}")
+                if conn:
+                    conn.rollback()
+
+                continue
 
     except Exception as e:
         print(f"Worker DB error: {e}")

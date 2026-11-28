@@ -337,7 +337,7 @@ def index():
 
             response, error_msg = check_site_availability(url, checked_ip)
 
-            if response:
+            if response is not None:
                 status_code = response.status_code
                 if status_code < 400:
                     is_up = True
