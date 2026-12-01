@@ -68,7 +68,9 @@
         <a href="/" class="logo-text"><span class="get">GET / </span><span class="code">200</span><span class="ok">&nbsp;OK</span></a>
         <div class="nav-links">
             <a href="/"><span>&larr;</span> На главную</a>
-            <a href="/logout" style="color: var(--error); font-weight: 600;">Выйти</a>
+            <form action="/logout" method="POST" style="display:inline;">
+                <button type="submit" style="background:none; border:none; color:var(--error); font-weight:600; cursor:pointer; font-size:14px; font-family:inherit;">Выйти</button>
+            </form>
         </div>
     </nav>
 

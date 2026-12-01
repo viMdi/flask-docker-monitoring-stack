@@ -23,17 +23,14 @@ body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var
 h1, h2, h3 { font-family: 'Inter', sans-serif; letter-spacing: -0.02em; }
 a { text-decoration: none; color: inherit; }
 
-/* Фоновые сферы */
 .bg-shape { position: absolute; border-radius: 50%; filter: blur(80px); z-index: -1; pointer-events: none; }
 .shape-1 { width: 400px; height: 400px; background: rgba(255, 153, 19, 0.12); top: 5%; left: -10%; }
 .shape-2 { width: 500px; height: 500px; background: rgba(139, 69, 19, 0.06); top: 40%; right: -10%; }
 
-/* Header - сделан шире */
 nav { height: 64px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); background: rgba(250, 250, 250, 0.9); backdrop-filter: blur(10px); position: sticky; top: 0; z-index: 100; padding: 0 40px; }
 .nav-links a { color: var(--text-muted); font-size: 14px; font-weight: 500; margin-left: 32px; transition: color 0.2s; }
 .nav-links a:hover { color: var(--text); }
 
-/* Логотип */
 .logo-text { font-family: 'Fira Code', monospace; font-size: 14px; font-weight: 700; display: flex; align-items: center; }
 .logo-text .get { color: var(--text-muted); font-weight: 500; }
 .logo-text .code { color: var(--accent); }
@@ -41,20 +38,16 @@ nav { height: 64px; display: flex; align-items: center; justify-content: space-b
 .cursor { display: inline-block; width: 2px; height: 14px; background-color: var(--accent); margin-left: 4px; animation: blink 1s step-end infinite; }
 @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
 
-/* Кнопка */
 .btn-gradient { display: inline-flex; align-items: center; justify-content: center; padding: 8px 20px; border-radius: 6px; font-weight: 600; font-size: 13px; color: var(--text); background: transparent; border: 1px solid transparent; background-image: linear-gradient(var(--bg), var(--bg)), var(--gradient); background-origin: border-box; background-clip: padding-box, border-box; transition: all 0.3s ease; }
 .btn-gradient:hover { background-image: linear-gradient(#f0f0f0, #f0f0f0), var(--gradient); box-shadow: 0 4px 15px rgba(255, 153, 19, 0.15); }
 
-/* Hero Section */
 .hero { padding: 100px 24px 80px; text-align: center; position: relative; max-width: 1200px; margin: 0 auto; }
-/* 3D Куб - теперь видимый */
 .hero-svg-bg { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 600px; height: 600px; z-index: 0; opacity: 0.06; pointer-events: none; }
 .hero-content { position: relative; z-index: 1; }
 .hero h1 { font-size: 56px; font-weight: 800; line-height: 1.1; margin-bottom: 24px; }
 .hero h1 span { background: var(--gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
 .hero p { font-size: 18px; color: var(--text-muted); max-width: 600px; margin: 0 auto 40px; }
 
-/* Поле ввода как на скрине */
 .search-form { max-width: 520px; margin: 0 auto; position: relative; display: flex; align-items: center; background: #ffffff; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.02); transition: border-color 0.2s, box-shadow 0.2s; }
 .search-form:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(255, 153, 19, 0.1); }
 .search-icon { position: absolute; left: 14px; color: var(--text-muted); width: 18px; height: 18px; }
@@ -62,12 +55,10 @@ nav { height: 64px; display: flex; align-items: center; justify-content: space-b
 .search-form input::placeholder { color: #a3a3a3; }
 .search-shortcut { position: absolute; right: 12px; background: var(--bg); border: 1px solid var(--border); padding: 4px 8px; border-radius: 6px; font-size: 12px; color: var(--text-muted); font-family: 'Fira Code', monospace; pointer-events: none; }
 
-/* Секции */
 .container { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
 .section-title { text-align: center; font-size: 36px; font-weight: 800; margin-bottom: 16px; }
 .section-sub { text-align: center; color: var(--text-muted); font-size: 18px; margin-bottom: 56px; }
 
-/* Карточки фич */
 .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; padding: 60px 0; }
 .card { background: #ffffff; border: 1px solid var(--border); padding: 40px 32px; border-radius: 16px; transition: transform 0.3s, box-shadow 0.3s; }
 .card:hover { transform: translateY(-5px); box-shadow: 0 15px 30px -10px rgba(0,0,0,0.05); border-color: var(--accent); }
@@ -75,7 +66,6 @@ nav { height: 64px; display: flex; align-items: center; justify-content: space-b
 .card h3 { font-size: 20px; margin-bottom: 12px; }
 .card p { color: var(--text-muted); font-size: 15px; }
 
-/* FAQ */
 .faq-section { padding: 80px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 .faq-layout { display: grid; grid-template-columns: 1fr 2fr; gap: 40px; margin-top: 40px; }
 .faq-categories { display: flex; flex-direction: column; gap: 12px; }
@@ -93,7 +83,6 @@ details[open] summary::after { transform: rotate(45deg); color: var(--accent); }
 details[open] summary { color: var(--accent-dark); border-bottom: 1px solid var(--border); }
 .faq-answer { padding: 20px 24px; color: var(--text-muted); font-size: 15px; }
 
-/* Тарифы */
 .pricing-section { padding: 80px 0; }
 .pricing { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
 .price-card { background: #ffffff; border: 1px solid var(--border); padding: 40px 32px; border-radius: 16px; text-align: left; position: relative; }
@@ -120,7 +109,6 @@ footer { border-top: 1px solid var(--border); padding: 40px 0; text-align: cente
 </head>
 <body>
 
-<!-- Фоновые пятна -->
 <div class="bg-shape shape-1"></div>
 <div class="bg-shape shape-2"></div>
 
@@ -135,7 +123,6 @@ footer { border-top: 1px solid var(--border); padding: 40px 0; text-align: cente
 </nav>
 
 <section class="hero">
-  <!-- Тот самый куб, теперь он точно виден на фоне -->
   <svg class="hero-svg-bg" viewBox="0 0 600 600" xmlns="http://www.w3.org/2000/svg">
     <g stroke="#8B4513" stroke-width="2" fill="none">
       <path d="M300 100 L500 200 L500 400 L300 500 L100 400 L100 200 Z"/>
@@ -149,12 +136,10 @@ footer { border-top: 1px solid var(--border); padding: 40px 0; text-align: cente
     <p>Мониторинг доступности сайтов и SSL-сертификатов для бизнеса. Получайте мгновенные алерты в Telegram.</p>
 
     <form action="/" method="POST" class="search-form">
-      <!-- Иконка лупы -->
       <svg class="search-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
         <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
       </svg>
       <input type="text" name="url" required autocomplete="off" placeholder="Введите адрес сайта (например, google.com)">
-      <!-- Плашка справа -->
       <span class="search-shortcut">Enter ↵</span>
     </form>
 

@@ -11,7 +11,9 @@ from utils import is_safe_url, check_site_availability
 load_dotenv()
 
 app = Flask(__name__)
-app.secret_key = os.getenv("SECRET_KEY", "dev-secret-key-uptimeguard")
+app.secret_key = os.getenv("SECRET_KEY")
+if not app.secret_key:
+    raise ValueError("Критическая ошибка: SECRET_KEY не задан в .env!")
 
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SECURE"] = True
@@ -33,6 +35,8 @@ class User(UserMixin):
 
 @login_manager.user_loader
 def load_user(user_id):
+    conn = None
+    cur = None
     try:
         conn = get_db_connection()
         cur = conn.cursor()
@@ -46,6 +50,11 @@ def load_user(user_id):
     except Exception as e:
         print(f"DB load_user error: {e}")
         return None
+    finally:
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()
 
 
 def get_db_connection():
@@ -61,6 +70,8 @@ def get_db_connection():
 
 def if_safe_next(target):
     if not target:
+        return False
+    if "\\" in target or any(ord(c) < 32 for c in target):
         return False
     parsed = urlparse(target)
     return parsed.scheme == "" and parsed.netloc == "" and target.startswith("/") and not target.startswith("//")
@@ -127,6 +138,7 @@ def init_db():
         conn.close()
     except Exception as e:
         print(f"Database error: {e}")
+        raise e
 
 
 init_db()
@@ -203,16 +215,20 @@ def login():
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
         next_page = request.args.get("next") or request.form.get("next")
-
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute(
-            "SELECT id, username, password_hash FROM users WHERE username = %s;",
-            (username,),
-        )
-        row = cursor.fetchone()
-        cursor.close()
-        conn.close()
+        try:
+            conn = get_db_connection()
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT id, username, password_hash FROM users WHERE username = %s;",
+                (username,),
+            )
+            row = cursor.fetchone()
+            cursor.close()
+            conn.close()
+        except Exception as e:
+            print(f"DB login error: {e}")
+            flash("Сервис временно недоступен. Попробуйте позже.", "error")
+            return render_template("login.html")
 
         if row and check_password_hash(row[2], password):
             session.clear()
@@ -228,7 +244,7 @@ def login():
     return render_template("login.html")
 
 
-@app.route("/logout", methods=["GET", "POST"])
+@app.route("/logout", methods=["POST"])
 @login_required
 def logout():
     logout_user()
@@ -260,7 +276,9 @@ def dashboard():
 @app.route("/add_monitor", methods=["POST"])
 @login_required
 def add_monitor():
-    url = request.form.get("url", "").strip().replace("https://", "").replace("http://", "")
+    url = request.form.get("url", "").strip()
+    if url and not url.startswith(("http://", "https://")):
+        url = "https://" + url
     telegram_chat_id = request.form.get("telegram_chat_id", "").strip()
 
     if url and telegram_chat_id:
@@ -299,7 +317,12 @@ def add_monitor():
 @app.route("/delete_monitor/<int:monitor_id>", methods=["POST"])
 @login_required
 def delete_monitor(monitor_id):
-    conn = get_db_connection()
+    try:
+        conn = get_db_connection()
+    except Exception as e:
+        print(f"DB connection error in delete_monitor: {e}")
+        flash("Ошибка базы данных", "error")
+        return redirect(url_for("dashboard"))
     cursor = conn.cursor()
     try:
         cursor.execute(
@@ -323,7 +346,9 @@ def delete_monitor(monitor_id):
 def index():
     if request.method == "POST":
         user_ip = request.headers.get("X-Real-IP", request.remote_addr)
-        url = request.form.get("url", "").strip().replace("https://", "").replace("http://", "")
+        url = request.form.get("url", "").strip()
+        if url and not url.startswith(("http://", "https://")):
+            url = "https://" + url
 
         if url:
             is_safe, result_data = is_safe_url(url)
@@ -348,7 +373,7 @@ def index():
                     send_telegram_alert(url, status_code)
                     flash(result, "error")
             else:
-                result = f"Ошибка: сайт {url} недоступен. Детали: {error_msg}"
+                result = f"Ошибка: сайт {url} недоступен или не отвечает."
                 send_telegram_alert(url, None)
                 flash(result, "error")
 
@@ -367,18 +392,7 @@ def index():
 
         return redirect(url_for("index"))
 
-    history = []
-    try:
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute("SELECT url, status_code, created_at FROM checks ORDER BY created_at DESC LIMIT 5")
-        history = cursor.fetchall()
-        cursor.close()
-        conn.close()
-    except Exception as e:
-        print(f"DB select error: {e}")
-
-    return render_template("index.html", history=history)
+    return render_template("index.html")
 
 
 @app.route("/db-test", methods=["GET"])
@@ -395,4 +409,4 @@ def dtbase():
         return jsonify({"database": "connected"})
 
     except Exception as e:
-        return jsonify({"database": "error", "details": str(e)}), 500
+        return jsonify({"database": "error"}), 500
