@@ -26,6 +26,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD}
       TG_BOT_TOKEN: ${TG_BOT_TOKEN}
       TG_CHAT_ID: ${TG_CHAT_ID}
+      SECRET_KEY: ${SECRET_KEY}
 
   worker:
     image: ghcr.io/vimdi/flask_hlab:latest
@@ -43,6 +44,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD}
       TG_BOT_TOKEN: ${TG_BOT_TOKEN}
       TG_CHAT_ID: ${TG_CHAT_ID}
+      SECRET_KEY: ${SECRET_KEY}
 
 
   nginx:
