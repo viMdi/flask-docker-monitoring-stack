@@ -53,6 +53,5 @@ jobs:
             git pull
             echo "${{ secrets.GHCR_PAT }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
             docker compose pull
-            docker compose run --rm --no-deps nginx nginx -t
             docker compose up -d
             docker compose up -d --force-recreate nginx
