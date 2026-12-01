@@ -280,7 +280,11 @@ def add_monitor():
     if url and not url.startswith(("http://", "https://")):
         url = "https://" + url
     telegram_chat_id = request.form.get("telegram_chat_id", "").strip()
-
+    if url:
+        is_safe, error_msg = is_safe_url(url)
+        if not is_safe:
+            flash(f"Ошибка: {error_msg}", "error")
+            return redirect(url_for("dashboard"))
     if url and telegram_chat_id:
         conn = None
         cursor = None
