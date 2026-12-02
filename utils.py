@@ -85,14 +85,26 @@ def check_site_availability(url, checked_ip):
 
         target_url = f"https://{ip_netloc}{path}{query}"
         try:
-            response = session.get(target_url, headers=headers, timeout=5, allow_redirects=False)
+            response = session.get(
+                target_url,
+                headers=headers,
+                timeout=5,
+                allow_redirects=False,
+                verify="/etc/ssl/certs/ca-certificates.crt",
+            )
             return response, None
         except requests.exceptions.SSLError as e:
             return None, f"SSL Error: {str(e)}"
         except requests.exceptions.RequestException:
             target_url = f"http://{ip_netloc}{path}{query}"
             try:
-                response = session.get(target_url, headers=headers, timeout=5, allow_redirects=False)
+                response = session.get(
+                    target_url,
+                    headers=headers,
+                    timeout=5,
+                    allow_redirects=False,
+                    verify="/etc/ssl/certs/ca-certificates.crt",
+                )
                 return response, None
             except Exception as e:
                 return None, str(e)
