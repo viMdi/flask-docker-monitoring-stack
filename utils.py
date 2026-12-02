@@ -2,6 +2,9 @@ import ipaddress
 import socket
 import ssl
 import requests
+import urllib3
+
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 from requests_toolbelt.adapters import host_header_ssl

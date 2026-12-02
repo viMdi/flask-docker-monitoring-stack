@@ -2,7 +2,8 @@ import os
 import time
 import psycopg2
 import requests
-from utils import is_safe_url, check_site_availability
+from urllib.parse import urlparse
+from utils import is_safe_url, check_site_availability, check_ssl_expiry
 
 
 def get_db_connection():
@@ -80,6 +81,21 @@ def check_all():
                     (monitor_id,),
                 )
                 conn.commit()
+
+                parsed_url = urlparse(url)
+                hostname = parsed_url.hostname
+                port = parsed_url.port or 443
+
+                days_left, ssl_error = check_ssl_expiry(checked_ip, hostname, port)
+
+                if days_left is not None:
+                    print(f"[SSL] {url} expires in {days_left} days")
+                    if days_left <= 10:
+                        msg = f"⚠️ ВНИМАНИЕ! SSL-сертификат для {url} истекает через {days_left} дней!"
+                        send_alert(url, 200, chat_id, custom_text=msg)
+                elif ssl_error:
+                    print(f"[SSL ERROR] {url}: {ssl_error}")
+
             except Exception as e:
                 print(f"[FATAL ERROR] Skipping monitor {url}: {e}")
                 if conn:
