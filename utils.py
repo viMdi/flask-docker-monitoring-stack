@@ -90,7 +90,7 @@ def check_site_availability(url, checked_ip):
                 headers=headers,
                 timeout=5,
                 allow_redirects=False,
-                verify="/etc/ssl/certs/ca-certificates.crt",
+                verify=False,
             )
             return response, None
         except requests.exceptions.SSLError as e:
