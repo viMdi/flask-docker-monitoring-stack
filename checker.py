@@ -90,6 +90,13 @@ def check_all():
 
                 if days_left is not None:
                     print(f"[SSL] {url} expires in {days_left} days")
+
+                    cursor.execute(
+                        "UPDATE monitors SET ssl_days_left = %s WHERE id = %s;",
+                        (days_left, monitor_id),
+                    )
+                    conn.commit()
+
                     if days_left <= 10:
                         msg = f"⚠️ ВНИМАНИЕ! SSL-сертификат для {url} истекает через {days_left} дней!"
                         send_alert(url, 200, chat_id, custom_text=msg)

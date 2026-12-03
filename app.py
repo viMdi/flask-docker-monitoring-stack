@@ -124,6 +124,7 @@ def init_db():
         """)
 
         cursor.execute("ALTER TABLE monitors DROP CONSTRAINT IF EXISTS monitors_url_key;")
+        cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS ssl_days_left INTEGER;")
 
         cursor.execute("""
             DO $$
@@ -261,7 +262,7 @@ def dashboard():
         conn = get_db_connection()
         cursor = conn.cursor()
         cursor.execute(
-            "SELECT id, url, telegram_chat_id, is_active, last_check FROM monitors WHERE user_id = %s ORDER BY id DESC",
+            "SELECT id, url, telegram_chat_id, is_active, last_check, ssl_days_left FROM monitors WHERE user_id = %s ORDER BY id DESC",
             (current_user.id,),
         )
         monitors = cursor.fetchall()

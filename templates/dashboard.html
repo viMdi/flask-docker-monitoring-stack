@@ -107,6 +107,7 @@
                             <th>Telegram ID</th>
                             <th>Статус</th>
                             <th>Последняя проверка</th>
+                            <th>SSL</th>
                             <th>Действие</th>
                         </tr>
                     </thead>
@@ -123,6 +124,19 @@
                                     {% endif %}
                                 </td>
                                 <td style="color: var(--text-muted);">{{ monitor[4].strftime('%d.%m.%Y %H:%M') if monitor[4] else 'Ожидает' }}</td>
+                                <td>
+                                    {% if monitor[5] is not none %}
+                                        {% if monitor[5] < 0 %}
+                                            <span style="color: #ef4444; font-weight: bold;">❌ Истёк</span>
+                                        {% elif monitor[5] <= 10 %}
+                                            <span style="color: #ef4444; font-weight: bold;">⚠️ {{ monitor[5] }} дн.</span>
+                                        {% else %}
+                                            <span style="color: #10B981;">✓ {{ monitor[5] }} дн.</span>
+                                        {% endif %}
+                                    {% else %}
+                                        <span style="color: var(--text-muted);">—</span>
+                                    {% endif %}
+                                </td>
                                 <td>
                                     <form action="/delete_monitor/{{ monitor[0] }}" method="POST" style="display:inline;"
                                             onsubmit="return confirm('Вы уверены, что хотите удалить этот монитор?');">
