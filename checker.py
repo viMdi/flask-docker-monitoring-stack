@@ -33,7 +33,8 @@ def send_alert(url, status_code, chat_id, custom_text=None):
             timeout=5,
         )
     except Exception as e:
-        print(f"Telegram alert error: {e}")
+        safe_msg = str(e).replace(token, "***") if token else str(e)
+        print(f"Telegram alert error: {safe_msg}")
 
 
 def check_all():
