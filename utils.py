@@ -127,3 +127,25 @@ def check_ssl_expiry(checked_ip, hostname, port=443):
         return None, f"Certificate invalid: {str(e)}"
     except Exception as e:
         return None, str(e)
+
+
+def check_keyword_in_response(response, keyword):
+    if not keyword:
+        return True
+    if response is None:
+        return False
+
+    content_type = response.headers.get("Content-Type", "").lower()
+    binary_types = ("image/", "video/", "audio/", "application/pdf", "application/zip", "application/octet-stream")
+    if any(t in content_type for t in binary_types):
+        return False
+
+    try:
+        raw_chunk = response.content[:512_000]
+        encoding = response.encoding or response.apparent_encoding or "utf-8"
+        text = raw_chunk.decode(encoding, errors="replace")
+
+        return keyword.strip().casefold() in text.casefold()
+    except Exception as e:
+        print(f"Keyword check error: {e}")
+        return False

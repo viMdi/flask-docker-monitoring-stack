@@ -3,7 +3,7 @@ import time
 import psycopg2
 import requests
 from urllib.parse import urlparse
-from utils import is_safe_url, check_site_availability, check_ssl_expiry
+from utils import is_safe_url, check_site_availability, check_ssl_expiry, check_keyword_in_response
 
 
 def get_db_connection():
@@ -17,14 +17,14 @@ def get_db_connection():
     )
 
 
-def send_alert(url, status_code, chat_id):
+def send_alert(url, status_code, chat_id, custom_text=None):
     token = os.getenv("TG_BOT_TOKEN")
 
     if not token or not chat_id:
         return
 
     api_url = f"https://api.telegram.org/bot{token}/sendMessage"
-    text = f"🚨 {url} is down! HTTP status: {status_code or 'No response'}"
+    text = custom_text if custom_text else f"🚨 {url} is down! HTTP status: {status_code or 'No response'}"
 
     try:
         requests.post(
@@ -42,11 +42,11 @@ def check_all():
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
-        cursor.execute("SELECT id, url, telegram_chat_id FROM monitors WHERE is_active = TRUE;")
+        cursor.execute("SELECT id, url, telegram_chat_id, expected_keyword FROM monitors WHERE is_active = TRUE;")
         monitors = cursor.fetchall()
 
         for monitor in monitors:
-            monitor_id, url, chat_id = monitor
+            monitor_id, url, chat_id, expected_keyword = monitor
 
             try:
                 is_safe, result_data = is_safe_url(url)
@@ -63,8 +63,18 @@ def check_all():
                 if response is not None:
                     status_code = response.status_code
                     if status_code < 400:
-                        is_up = True
-                        print(f"[OK] {url} (Status: {status_code})")
+                        if expected_keyword and not check_keyword_in_response(response, expected_keyword):
+                            is_up = False
+                            print(f"[KEYWORD MISSING] {url} (Искали: '{expected_keyword}')")
+                            send_alert(
+                                url,
+                                status_code,
+                                chat_id,
+                                custom_text=f"⚠️ {url} доступен ({status_code}), но ключевое слово '{expected_keyword}' не найдено!",
+                            )
+                        else:
+                            is_up = True
+                            print(f"[OK] {url} (Status: {status_code})")
                     else:
                         print(f"[DOWN] {url} (Status: {status_code})")
                         send_alert(url, status_code, chat_id)

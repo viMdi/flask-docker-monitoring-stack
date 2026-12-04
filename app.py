@@ -125,6 +125,7 @@ def init_db():
 
         cursor.execute("ALTER TABLE monitors DROP CONSTRAINT IF EXISTS monitors_url_key;")
         cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS ssl_days_left INTEGER;")
+        cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS expected_keyword TEXT;")
 
         cursor.execute("""
             DO $$
@@ -258,18 +259,23 @@ def logout():
 @login_required
 def dashboard():
     monitors = []
+    conn = None
+    cursor = None
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
         cursor.execute(
-            "SELECT id, url, telegram_chat_id, is_active, last_check, ssl_days_left FROM monitors WHERE user_id = %s ORDER BY id DESC",
+            "SELECT id, url, telegram_chat_id, is_active, last_check, ssl_days_left, expected_keyword FROM monitors WHERE user_id = %s ORDER BY id DESC",
             (current_user.id,),
         )
         monitors = cursor.fetchall()
-        cursor.close()
-        conn.close()
     except Exception as e:
         print(f"DB dashboard select error: {e}")
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
     return render_template("dashboard.html", monitors=monitors)
 
@@ -278,9 +284,16 @@ def dashboard():
 @login_required
 def add_monitor():
     url = request.form.get("url", "").strip()
+
     if url and not url.startswith(("http://", "https://")):
         url = "https://" + url
     telegram_chat_id = request.form.get("telegram_chat_id", "").strip()
+    expected_keyword = request.form.get("expected_keyword", "").strip() or None
+
+    if expected_keyword and len(expected_keyword) > 255:
+        flash("Ошибка: ключевое слово не должно превышать 255 символов.", "error")
+        return redirect(url_for("dashboard"))
+
     if url:
         is_safe, error_msg = is_safe_url(url)
         if not is_safe:
@@ -293,8 +306,8 @@ def add_monitor():
             conn = get_db_connection()
             cursor = conn.cursor()
             cursor.execute(
-                "INSERT INTO monitors (user_id, url, telegram_chat_id) VALUES (%s, %s, %s)",
-                (current_user.id, url, telegram_chat_id),
+                "INSERT INTO monitors (user_id, url, telegram_chat_id, expected_keyword) VALUES (%s, %s, %s, %s)",
+                (current_user.id, url, telegram_chat_id, expected_keyword),
             )
             conn.commit()
             flash(f"Сайт {url} успешно добавлен в мониторинг!", "success")
