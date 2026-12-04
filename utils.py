@@ -2,11 +2,11 @@ import ipaddress
 import socket
 import ssl
 import time
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 import requests
-from requests_toolbelt.adapters import host_header_ssl
 
 MAX_BODY_BYTES = 512_000
 MAX_BODY_SECONDS = 10
@@ -59,7 +59,27 @@ def is_safe_url(url):
     return True, chosen_ip
 
 
+@contextmanager
+def _pinned_dns(hostname, ip):
+    original = socket.getaddrinfo
+    family = socket.AF_INET6 if ":" in ip else socket.AF_INET
+
+    def pinned(host, port, *args, **kwargs):
+        if host == hostname:
+            resolved_port = port or 0
+            sockaddr = (ip, resolved_port, 0, 0) if family == socket.AF_INET6 else (ip, resolved_port)
+            return [(family, socket.SOCK_STREAM, 6, "", sockaddr)]
+        return original(host, port, *args, **kwargs)
+
+    socket.getaddrinfo = pinned
+    try:
+        yield
+    finally:
+        socket.getaddrinfo = original
+
+
 def _read_limited_body(response):
+    """Качаем не больше MAX_BODY_BYTES и не дольше MAX_BODY_SECONDS."""
     chunks = []
     total = 0
     deadline = time.monotonic() + MAX_BODY_SECONDS
@@ -86,31 +106,16 @@ def check_site_availability(url, checked_ip):
         return None, "Некорректный порт в адресе."
     path = parsed.path or "/"
     query = f"?{parsed.query}" if parsed.query else ""
-    ip_netloc = f"[{checked_ip}]" if ":" in checked_ip else checked_ip
-    if port:
-        ip_netloc = f"{ip_netloc}:{port}"
+    netloc = hostname if port is None else f"{hostname}:{port}"
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) UptimeGuard/1.0",
-        "Host": hostname,
+        "Host": netloc,
     }
-    with requests.Session() as session:
-        session.mount("https://", host_header_ssl.HostHeaderSSLAdapter())
-        try:
-            response = session.get(
-                f"https://{ip_netloc}{path}{query}",
-                headers=headers,
-                timeout=(3, 5),
-                allow_redirects=False,
-                stream=True,
-            )
-            _read_limited_body(response)
-            return response, None
-        except requests.exceptions.SSLError as e:
-            return None, f"SSL Error: {str(e)}"
-        except requests.exceptions.RequestException:
+    with _pinned_dns(hostname, checked_ip):
+        with requests.Session() as session:
             try:
                 response = session.get(
-                    f"http://{ip_netloc}{path}{query}",
+                    f"https://{netloc}{path}{query}",
                     headers=headers,
                     timeout=(3, 5),
                     allow_redirects=False,
@@ -118,8 +123,21 @@ def check_site_availability(url, checked_ip):
                 )
                 _read_limited_body(response)
                 return response, None
-            except Exception as e:
-                return None, str(e)
+            except requests.exceptions.SSLError as e:
+                return None, f"SSL Error: {str(e)}"
+            except requests.exceptions.RequestException:
+                try:
+                    response = session.get(
+                        f"http://{netloc}{path}{query}",
+                        headers=headers,
+                        timeout=(3, 5),
+                        allow_redirects=False,
+                        stream=True,
+                    )
+                    _read_limited_body(response)
+                    return response, None
+                except Exception as e:
+                    return None, str(e)
 
 
 def check_ssl_expiry(checked_ip, hostname, port=443):
