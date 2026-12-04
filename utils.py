@@ -1,30 +1,35 @@
 import ipaddress
 import socket
 import ssl
-import requests
-import urllib3
-
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+import time
 from datetime import datetime, timezone
 from urllib.parse import urlparse
+
+import requests
 from requests_toolbelt.adapters import host_header_ssl
+
+MAX_BODY_BYTES = 512_000
+MAX_BODY_SECONDS = 10
+ALLOWED_PORTS = {80, 443, 8080, 8443}
 
 
 def is_safe_url(url):
     if not url.startswith(("http://", "https://")):
         url = "http://" + url
-
     parsed = urlparse(url)
     hostname = parsed.hostname
-
     if not hostname:
         return False, "Некорректный адрес сайта."
-
+    try:
+        port = parsed.port
+    except ValueError:
+        return False, "Некорректный порт в адресе."
+    if port is not None and port not in ALLOWED_PORTS:
+        return False, "Разрешены только порты 80, 443, 8080, 8443."
     try:
         addr_info = socket.getaddrinfo(hostname, None)
     except (socket.gaierror, UnicodeError):
         return False, "Домен не найден."
-
     valid_ips = []
     for family, _, _, _, sockaddr in addr_info:
         ip_str = sockaddr[0]
@@ -32,10 +37,10 @@ def is_safe_url(url):
             ip_obj = ipaddress.ip_address(ip_str)
         except ValueError:
             continue
-
-        # 100.64.0.0/10
-        is_cgnat = ip_obj.version == 4 and ipaddress.ip_address(ip_str) in ipaddress.ip_network("100.64.0.0/10")
-
+        # ::ffff:127.0.0.1 -> проверяем как обычный IPv4
+        if ip_obj.version == 6 and ip_obj.ipv4_mapped is not None:
+            ip_obj = ip_obj.ipv4_mapped
+        is_cgnat = ip_obj.version == 4 and ip_obj in ipaddress.ip_network("100.64.0.0/10")
         if (
             ip_obj.is_private
             or ip_obj.is_loopback
@@ -46,68 +51,72 @@ def is_safe_url(url):
             or is_cgnat
         ):
             return False, "Запросы к локальной/приватной сети запрещены."
-
         valid_ips.append(ip_str)
-
     if not valid_ips:
         return False, "Не удалось определить IP-адрес."
-
     ipv4_ips = [ip for ip in valid_ips if ":" not in ip]
     chosen_ip = ipv4_ips[0] if ipv4_ips else valid_ips[0]
-
     return True, chosen_ip
+
+
+def _read_limited_body(response):
+    chunks = []
+    total = 0
+    deadline = time.monotonic() + MAX_BODY_SECONDS
+    try:
+        for chunk in response.iter_content(chunk_size=16_384):
+            chunks.append(chunk)
+            total += len(chunk)
+            if total >= MAX_BODY_BYTES or time.monotonic() >= deadline:
+                break
+    finally:
+        response.close()
+    response._content = b"".join(chunks)[:MAX_BODY_BYTES]
+    response._content_consumed = True
 
 
 def check_site_availability(url, checked_ip):
     if not url.startswith(("http://", "https://")):
         url = "http://" + url
-
     parsed = urlparse(url)
     hostname = parsed.hostname
-
     try:
         port = parsed.port
     except ValueError:
         return None, "Некорректный порт в адресе."
-
     path = parsed.path or "/"
     query = f"?{parsed.query}" if parsed.query else ""
-
-    if ":" in checked_ip:
-        ip_netloc = f"[{checked_ip}]"
-    else:
-        ip_netloc = checked_ip
-
+    ip_netloc = f"[{checked_ip}]" if ":" in checked_ip else checked_ip
     if port:
         ip_netloc = f"{ip_netloc}:{port}"
-
-    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) UptimeGuard/1.0", "Host": hostname}
-
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) UptimeGuard/1.0",
+        "Host": hostname,
+    }
     with requests.Session() as session:
         session.mount("https://", host_header_ssl.HostHeaderSSLAdapter())
-
-        target_url = f"https://{ip_netloc}{path}{query}"
         try:
             response = session.get(
-                target_url,
+                f"https://{ip_netloc}{path}{query}",
                 headers=headers,
-                timeout=5,
+                timeout=(3, 5),
                 allow_redirects=False,
-                verify=False,
+                stream=True,
             )
+            _read_limited_body(response)
             return response, None
         except requests.exceptions.SSLError as e:
             return None, f"SSL Error: {str(e)}"
         except requests.exceptions.RequestException:
-            target_url = f"http://{ip_netloc}{path}{query}"
             try:
                 response = session.get(
-                    target_url,
+                    f"http://{ip_netloc}{path}{query}",
                     headers=headers,
-                    timeout=5,
+                    timeout=(3, 5),
                     allow_redirects=False,
-                    verify="/etc/ssl/certs/ca-certificates.crt",
+                    stream=True,
                 )
+                _read_limited_body(response)
                 return response, None
             except Exception as e:
                 return None, str(e)
@@ -134,18 +143,14 @@ def check_keyword_in_response(response, keyword):
         return True
     if response is None:
         return False
-
     content_type = response.headers.get("Content-Type", "").lower()
     binary_types = ("image/", "video/", "audio/", "application/pdf", "application/zip", "application/octet-stream")
     if any(t in content_type for t in binary_types):
         return False
-
+    raw = response.content[:MAX_BODY_BYTES]
+    encoding = response.encoding or "utf-8"
     try:
-        raw_chunk = response.content[:512_000]
-        encoding = response.encoding or response.apparent_encoding or "utf-8"
-        text = raw_chunk.decode(encoding, errors="replace")
-
-        return keyword.strip().casefold() in text.casefold()
-    except Exception as e:
-        print(f"Keyword check error: {e}")
-        return False
+        text = raw.decode(encoding, errors="replace")
+    except LookupError:
+        text = raw.decode("utf-8", errors="replace")
+    return keyword.strip().casefold() in text.casefold()
