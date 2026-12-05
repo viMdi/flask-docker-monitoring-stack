@@ -1,6 +1,8 @@
 services:
   psqldatabases:
     image: postgres:15
+    restart: unless-stopped
+    mem_limit: 512m
     environment:
       POSTGRES_USER: ${DB_USER}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
@@ -9,16 +11,25 @@ services:
       - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
 
   web:
     image: ghcr.io/vimdi/flask_hlab:latest
+    restart: unless-stopped
+    mem_limit: 384m
     ports:
       - "127.0.0.1:5000:5000"
     dns:
       - 1.1.1.1
       - 8.8.8.8
     depends_on:
-      - psqldatabases
+      psqldatabases:
+        condition: service_healthy
     environment:
       DB_HOST: psqldatabases
       DB_NAME: ${DB_NAME}
@@ -30,12 +41,15 @@ services:
 
   worker:
     image: ghcr.io/vimdi/flask_hlab:latest
+    restart: unless-stopped
+    mem_limit: 384m
     command: ["python", "-u", "checker.py"]
     dns:
       - 1.1.1.1
       - 8.8.8.8
     depends_on:
-      - psqldatabases
+      psqldatabases:
+        condition: service_healthy
     environment:
       PYTHONUNBUFFERED: 1
       DB_HOST: psqldatabases
@@ -49,6 +63,8 @@ services:
 
   nginx:
     image: nginx:latest
+    restart: unless-stopped
+    mem_limit: 128m
     ports:
       - "80:80"
       - "443:443"

@@ -1,4 +1,4 @@
-import os, psycopg2, requests
+import os, psycopg2, requests, time
 from urllib.parse import urlparse
 from dotenv import load_dotenv
 from flask import Flask, flash, session, jsonify, redirect, render_template, request, url_for
@@ -42,8 +42,6 @@ def load_user(user_id):
         cur = conn.cursor()
         cur.execute("SELECT id, username FROM users WHERE id = %s;", (int(user_id),))
         row = cur.fetchone()
-        cur.close()
-        conn.close()
         if row:
             return User(id=row[0], username=row[1])
         return None
@@ -143,7 +141,15 @@ def init_db():
         raise e
 
 
-init_db()
+for attempt in range(1, 11):
+    try:
+        init_db()
+        break
+    except Exception as e:
+        print(f"DB not ready, attempt {attempt}/10: {e}")
+        time.sleep(3)
+else:
+    raise RuntimeError("PostgreSQL недоступна после 10 попыток, выходим.")
 
 
 def send_telegram_alert(url, status_code):
