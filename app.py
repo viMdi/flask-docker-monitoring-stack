@@ -1,11 +1,13 @@
 import os, psycopg2, requests, time
 from urllib.parse import urlparse
 from dotenv import load_dotenv
+from contextlib import contextmanager
 from flask import Flask, flash, session, jsonify, redirect, render_template, request, url_for
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import generate_password_hash, check_password_hash
 from utils import is_safe_url, check_site_availability
+from flask_wtf.csrf import CSRFProtect, CSRFError
 
 
 load_dotenv()
@@ -18,6 +20,17 @@ if not app.secret_key:
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SECURE"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+
+csrf = CSRFProtect(app)
+
+
+@app.errorhandler(CSRFError)
+def handle_csrf_error(e):
+    flash("Форма устарела или открыта слишком долго. Обновите страницу и попробуйте снова.", "error")
+    if current_user.is_authenticated:
+        return redirect(url_for("dashboard")), 400
+    return redirect(url_for("index")), 400
+
 
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 
@@ -64,6 +77,19 @@ def get_db_connection():
         port="5432",
         connect_timeout=3,
     )
+
+
+@contextmanager
+def db_session():
+    conn = get_db_connection()
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def if_safe_next(target):
@@ -124,6 +150,9 @@ def init_db():
         cursor.execute("ALTER TABLE monitors DROP CONSTRAINT IF EXISTS monitors_url_key;")
         cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS ssl_days_left INTEGER;")
         cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS expected_keyword TEXT;")
+        cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS last_is_up BOOLEAN;")
+        cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS last_alert_at TIMESTAMPTZ;")
+        cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS ssl_alert_date DATE;")
 
         cursor.execute("""
             DO $$
@@ -224,15 +253,13 @@ def login():
         password = request.form.get("password", "")
         next_page = request.args.get("next") or request.form.get("next")
         try:
-            conn = get_db_connection()
-            cursor = conn.cursor()
-            cursor.execute(
-                "SELECT id, username, password_hash FROM users WHERE username = %s;",
-                (username,),
-            )
-            row = cursor.fetchone()
-            cursor.close()
-            conn.close()
+            with db_session() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT id, username, password_hash FROM users WHERE username = %s;",
+                        (username,),
+                    )
+                    row = cur.fetchone()
         except Exception as e:
             print(f"DB login error: {e}")
             flash("Сервис временно недоступен. Попробуйте позже.", "error")
@@ -402,15 +429,12 @@ def index():
                 flash(result, "error")
 
             try:
-                conn = get_db_connection()
-                cursor = conn.cursor()
-                cursor.execute(
-                    "INSERT INTO checks (url, status_code, is_up, ip_address) VALUES (%s, %s, %s, %s)",
-                    (url, status_code, is_up, user_ip),
-                )
-                conn.commit()
-                cursor.close()
-                conn.close()
+                with db_session() as conn:
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            "INSERT INTO checks (url, status_code, is_up, ip_address) VALUES (%s, %s, %s, %s)",
+                            (url, status_code, is_up, user_ip),
+                        )
             except Exception as e:
                 print(f"DB insert error: {e}")
 
@@ -423,14 +447,10 @@ def index():
 @login_required
 def dtbase():
     try:
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute("SELECT 1;")
-        cursor.fetchone()
-        cursor.close()
-        conn.close()
-
+        with db_session() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1;")
+                cur.fetchone()
         return jsonify({"database": "connected"})
-
-    except Exception as e:
+    except Exception:
         return jsonify({"database": "error"}), 500

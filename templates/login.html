@@ -45,6 +45,7 @@
         {% endwith %}
 
         <form action="/login" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="next" value="{{ request.args.get('next', '') }}">
             <input type="text" name="username" placeholder="Логин" required autocomplete="off">
             <input type="password" name="password" placeholder="Пароль" required>
