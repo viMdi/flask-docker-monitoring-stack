@@ -59,6 +59,7 @@ services:
       TG_BOT_TOKEN: ${TG_BOT_TOKEN}
       TG_CHAT_ID: ${TG_CHAT_ID}
       SECRET_KEY: ${SECRET_KEY}
+      HEARTBEAT_URL: ${HEARTBEAT_URL:-}
 
 
   nginx:
