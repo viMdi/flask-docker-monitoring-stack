@@ -454,3 +454,8 @@ def dtbase():
         return jsonify({"database": "connected"})
     except Exception:
         return jsonify({"database": "error"}), 500
+
+
+@app.route("/ping", methods=["GET"])
+def ping():
+    return "ok\n", 200, {"Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store"}
