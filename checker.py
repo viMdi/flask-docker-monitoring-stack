@@ -9,6 +9,22 @@ import requests
 from utils import is_safe_url, check_site_availability, check_ssl_expiry, check_keyword_in_response
 
 ALERT_REPEAT_SECONDS = 1800  # напоминание, пока сайт лежит — раз в 30 минут
+HEARTBEAT_URL = os.getenv("HEARTBEAT_URL", "").strip()
+HEARTBEAT_TIMEOUT = (3, 5)
+
+
+def send_heartbeat():
+    if not HEARTBEAT_URL:
+        return False
+    try:
+        resp = requests.get(HEARTBEAT_URL, timeout=HEARTBEAT_TIMEOUT)
+        if resp.status_code < 400:
+            return True
+        print(f"[HEARTBEAT] rejected: HTTP {resp.status_code}")
+        return False
+    except requests.exceptions.RequestException as e:
+        print(f"[HEARTBEAT] failed: {type(e).__name__}")
+        return False
 
 
 def get_db_connection():
@@ -136,10 +152,15 @@ def check_all():
                 if conn:
                     conn.rollback()
                 continue
+
+        return True
+
     except Exception as e:
         print(f"Worker DB error: {e}")
         if conn:
             conn.rollback()
+        return False
+
     finally:
         if cursor:
             cursor.close()
@@ -149,8 +170,13 @@ def check_all():
 
 if __name__ == "__main__":
     print("Background checker started...")
+    print(f"[HEARTBEAT] {'enabled' if HEARTBEAT_URL else 'disabled (HEARTBEAT_URL is empty)'}")
     while True:
         started = time.monotonic()
-        check_all()
+        cycle_ok = check_all()
+        if cycle_ok:
+            send_heartbeat()
+        else:
+            print("[HEARTBEAT] skipped: cycle failed")
         elapsed = time.monotonic() - started
         time.sleep(max(5, 60 - elapsed))
