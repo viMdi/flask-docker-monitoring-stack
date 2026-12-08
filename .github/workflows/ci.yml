@@ -55,3 +55,5 @@ jobs:
             docker compose pull
             docker compose up -d
             docker compose up -d --force-recreate nginx
+            curl --fail-with-body -sS --max-time 10 --retry 5 --retry-delay 3 --retry-connrefused \
+              -w "\nsmoke: HTTP %{http_code}\n" https://silentping.ru/ping
