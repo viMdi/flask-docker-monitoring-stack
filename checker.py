@@ -6,9 +6,10 @@ from urllib.parse import urlparse
 import psycopg2
 import requests
 
+from models import db_session
 from utils import is_safe_url, check_site_availability, check_ssl_expiry, check_keyword_in_response
 
-ALERT_REPEAT_SECONDS = 1800  # напоминание, пока сайт лежит — раз в 30 минут
+ALERT_REPEAT_SECONDS = 1800
 HEARTBEAT_URL = os.getenv("HEARTBEAT_URL", "").strip()
 HEARTBEAT_TIMEOUT = (3, 5)
 
@@ -49,6 +50,23 @@ def send_alert(url, status_code, chat_id, custom_text=None):
     except Exception as e:
         safe_msg = str(e).replace(token, "***") if token else str(e)
         print(f"Telegram alert error: {safe_msg}")
+
+
+def cleanup_old_checks():
+    print("[CLEANUP] Starting old checks cleanup...")
+    try:
+        with db_session() as conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM checks WHERE monitor_id IS NULL AND created_at < NOW() - INTERVAL '7 days';")
+                deleted_anon = cur.rowcount
+
+                cur.execute("DELETE FROM checks WHERE created_at < NOW() - INTERVAL '30 days';")
+                deleted_30d = cur.rowcount
+
+                print(f"[CLEANUP] Deleted {deleted_anon} anonymous checks (>7d).")
+                print(f"[CLEANUP] Deleted {deleted_30d} monitor checks (>30d).")
+    except Exception as e:
+        print(f"[CLEANUP ERROR] {e}")
 
 
 def check_all():
@@ -187,6 +205,9 @@ def check_all():
 if __name__ == "__main__":
     print("Background checker started...")
     print(f"[HEARTBEAT] {'enabled' if HEARTBEAT_URL else 'disabled (HEARTBEAT_URL is empty)'}")
+
+    last_cleanup_time = 0
+
     while True:
         started = time.monotonic()
         cycle_ok = check_all()
@@ -194,5 +215,10 @@ if __name__ == "__main__":
             send_heartbeat()
         else:
             print("[HEARTBEAT] skipped: cycle failed")
+
+        if time.time() - last_cleanup_time > 86400:
+            cleanup_old_checks()
+            last_cleanup_time = time.time()
+
         elapsed = time.monotonic() - started
         time.sleep(max(5, 60 - elapsed))
