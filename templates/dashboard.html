@@ -80,7 +80,7 @@
 </head>
 <body>
     <nav>
-        <a href="{{ url_for('index') }}" class="logo-text"><span class="get">GET / </span><span class="code">200</span><span class="ok">&nbsp;OK</span></a>
+        <a href="{{ url_for('public.index') }}" class="logo-text"><span class="get">GET / </span><span class="code">200</span><span class="ok">&nbsp;OK</span></a>
         <div class="nav-links">
             <a href="{{ url_for('public.index') }}"><span>&larr;</span> На главную</a>
             <form action="{{ url_for('auth.logout') }}" method="POST" style="display:inline;">
