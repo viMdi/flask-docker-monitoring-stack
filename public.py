@@ -62,9 +62,14 @@ def index():
             try:
                 with db_session() as conn:
                     with conn.cursor() as cur:
+                        reason = (
+                            "timeout/connection_error"
+                            if response is None
+                            else (f"http_{status_code}" if status_code >= 400 else None)
+                        )
                         cur.execute(
-                            "INSERT INTO checks (url, status_code, is_up, ip_address) VALUES (%s, %s, %s, %s)",
-                            (url, status_code, is_up, user_ip),
+                            "INSERT INTO checks (monitor_id, url, status_code, is_up, failure_reason, ip_address) VALUES (%s, %s, %s, %s, %s, %s)",
+                            (None, url, status_code, is_up, reason, user_ip),
                         )
             except Exception as e:
                 print(f"DB insert error: {e}")

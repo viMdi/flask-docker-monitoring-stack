@@ -86,11 +86,14 @@ def check_all():
                 status_code = response.status_code if response is not None else None
                 is_up = False
                 failure_text = None
+                failure_reason = None
 
                 if response is None:
                     failure_text = f"🚨 {url} недоступен: {error_msg}"
+                    failure_reason = "timeout/connection_error"
                 elif status_code >= 400:
                     failure_text = f"🚨 {url} вернул HTTP {status_code}"
+                    failure_reason = f"http_{status_code}"
                 elif (
                     expected_keyword
                     and 200 <= status_code < 300
@@ -99,6 +102,7 @@ def check_all():
                     failure_text = (
                         f"⚠️ {url} доступен ({status_code}), но ключевое слово '{expected_keyword}' не найдено!"
                     )
+                    failure_reason = "keyword_missing"
                 else:
                     is_up = True
 
@@ -122,8 +126,8 @@ def check_all():
                     print(f"[OK] {url} (Status: {status_code})")
 
                 cursor.execute(
-                    "INSERT INTO checks (url, status_code, is_up) VALUES (%s, %s, %s);",
-                    (url, status_code, is_up),
+                    "INSERT INTO checks (monitor_id, url, status_code, is_up, failure_reason) VALUES (%s, %s, %s, %s, %s);",
+                    (monitor_id, url, status_code, is_up, failure_reason),
                 )
                 cursor.execute(
                     "UPDATE monitors SET last_check = NOW(), last_is_up = %s, "

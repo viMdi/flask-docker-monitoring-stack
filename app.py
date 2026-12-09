@@ -86,13 +86,20 @@ def init_db():
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS checks (
                 id SERIAL PRIMARY KEY,
+                monitor_id INTEGER REFERENCES monitors(id) ON DELETE CASCADE,
                 url TEXT NOT NULL,
                 status_code INTEGER,
                 is_up BOOLEAN NOT NULL,
+                failure_reason TEXT,
                 ip_address VARCHAR(45),
                 created_at TIMESTAMP DEFAULT NOW()
             );
         """)
+
+        cursor.execute(
+            "ALTER TABLE checks ADD COLUMN IF NOT EXISTS monitor_id INTEGER REFERENCES monitors(id) ON DELETE CASCADE;"
+        )
+        cursor.execute("ALTER TABLE checks ADD COLUMN IF NOT EXISTS failure_reason TEXT;")
 
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS monitors (
