@@ -57,11 +57,23 @@ def check_all():
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
-        cursor.execute(
-            "SELECT id, url, telegram_chat_id, expected_keyword, last_is_up, last_alert_at, ssl_alert_date "
-            "FROM monitors WHERE is_active = TRUE;"
-        )
+        cursor.execute("""
+            SELECT m.id, m.url, m.telegram_chat_id, m.expected_keyword, m.last_is_up, m.last_alert_at, m.ssl_alert_date
+            FROM monitors m
+            JOIN users u ON m.user_id = u.id
+            WHERE m.is_active = TRUE
+              AND (
+                m.last_check IS NULL
+                OR m.last_check < NOW() - (
+                    CASE
+                        WHEN u.plan = 'free' THEN INTERVAL '5 minutes'
+                        ELSE INTERVAL '1 minute'
+                    END
+                )
+              );
+        """)
         monitors = cursor.fetchall()
+
         for monitor_id, url, chat_id, expected_keyword, prev_up, last_alert_at, ssl_alert_date in monitors:
             try:
                 is_safe, result_data = is_safe_url(url)
