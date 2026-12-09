@@ -111,9 +111,12 @@ def init_db():
                 id SERIAL PRIMARY KEY,
                 username VARCHAR(64) UNIQUE NOT NULL,
                 password_hash TEXT NOT NULL,
+                plan VARCHAR(16) NOT NULL DEFAULT 'free',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
         """)
+
+        cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS plan VARCHAR(16) NOT NULL DEFAULT 'free';")
 
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS checks (
