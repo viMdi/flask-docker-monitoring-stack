@@ -135,7 +135,7 @@ footer { border-top: 1px solid var(--border); padding: 40px 0; text-align: cente
     <h1>Узнайте о сбое<br>раньше <span>клиентов</span></h1>
     <p>Мониторинг доступности сайтов и SSL-сертификатов для бизнеса. Получайте мгновенные алерты в Telegram.</p>
 
-    <form action="{{ url_for('index') }}" method="POST" class="search-form">
+    <form action="{{ url_for('public.index') }}" method="POST" class="search-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <svg class="search-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
         <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
