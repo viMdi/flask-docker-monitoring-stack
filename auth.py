@@ -40,28 +40,24 @@ def register():
             return render_template("register.html")
 
         password_hash = generate_password_hash(password)
-        conn = get_db_connection()
-        cursor = conn.cursor()
 
         try:
-            cursor.execute(
-                "INSERT INTO users (username, password_hash) VALUES (%s, %s);",
-                (username, password_hash),
-            )
-            conn.commit()
+            with db_session() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "INSERT INTO users (username, password_hash) VALUES (%s, %s);",
+                        (username, password_hash),
+                    )
             flash("Регистрация успешна! Теперь войдите.", "success")
             return redirect(url_for("auth.login"))
 
         except psycopg2.errors.UniqueViolation:
-            conn.rollback()
             flash("Такой логин уже занят", "error")
             return render_template("register.html")
-
-        finally:
-            cursor.close()
-            conn.close()
-
-    return render_template("register.html")
+        except Exception as e:
+            print(f"DB register error: {e}")
+            flash("Ошибка базы данных. Попробуйте позже.", "error")
+            return render_template("register.html")
 
 
 @auth_bp.route("/login", methods=["GET", "POST"])
