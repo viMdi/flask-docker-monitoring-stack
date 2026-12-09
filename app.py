@@ -9,6 +9,7 @@ from models import User, get_db_connection, db_session
 from auth import auth_bp
 from dashboard import dashboard_bp
 from public import public_bp
+from extensions import limiter
 
 load_dotenv()
 
@@ -23,6 +24,8 @@ app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
 csrf = CSRFProtect(app)
 
+limiter.init_app(app)
+
 app.register_blueprint(auth_bp)
 app.register_blueprint(dashboard_bp)
 app.register_blueprint(public_bp)
@@ -34,6 +37,12 @@ def handle_csrf_error(e):
     if current_user.is_authenticated:
         return redirect(url_for("dashboard.index")), 400
     return redirect(url_for("public.index")), 400
+
+
+@app.errorhandler(429)
+def ratelimit_handler(e):
+    flash("Слишком много запросов. Подождите минуту и попробуйте снова.", "error")
+    return redirect(url_for("public.index")), 429
 
 
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)

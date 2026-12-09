@@ -4,6 +4,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from flask_login import login_required
 from models import db_session
 from utils import is_safe_url, check_site_availability
+from extensions import limiter
 
 public_bp = Blueprint("public", __name__)
 
@@ -25,8 +26,13 @@ def send_telegram_alert(url, status_code):
 
 
 @public_bp.route("/", methods=["GET", "POST"])
+@limiter.limit("5 per minute", methods=["POST"])
 def index():
     if request.method == "POST":
+        if request.form.get("website_url", "").strip():
+            print(f"[HONEYPOT] Bot detected from {request.headers.get('X-Real-IP', request.remote_addr)}")
+            return redirect(url_for("public.index"))
+
         user_ip = request.headers.get("X-Real-IP", request.remote_addr)
         url = request.form.get("url", "").strip()
         if url and not url.startswith(("http://", "https://")):
