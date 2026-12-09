@@ -89,19 +89,59 @@ def add_monitor():
     return redirect(url_for("dashboard.index"))
 
 
-@dashboard_bp.route("/delete_monitor/<int:monitor_id>", methods=["POST"])
+@dashboard_bp.route("/monitor/<int:monitor_id>/status", methods=["GET"])
 @login_required
-def delete_monitor(monitor_id):
+def monitor_status(monitor_id):
     try:
         with db_session() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "DELETE FROM monitors WHERE id = %s and user_id = %s;",
+                    "SELECT id, url, is_active FROM monitors WHERE id = %s AND user_id = %s;",
                     (monitor_id, current_user.id),
                 )
-        flash("Монитор удалён.", "success")
-    except Exception as e:
-        print(f"DB delete_monitor error: {e}")
-        flash("Ошибка при удалении.", "error")
+                monitor = cur.fetchone()
+                if not monitor:
+                    flash("Монитор не найден или не принадлежит вам.", "error")
+                    return redirect(url_for("dashboard.index"))
 
-    return redirect(url_for("dashboard.index"))
+                cur.execute(
+                    """
+                    SELECT status_code, is_up, failure_reason, ip_address, created_at
+                    FROM checks
+                    WHERE monitor_id = %s
+                    ORDER BY created_at DESC
+                    LIMIT 100;
+                    """,
+                    (monitor_id,),
+                )
+                checks = cur.fetchall()
+
+                cur.execute(
+                    """
+                    SELECT
+                        COUNT(*)                                    AS total,
+                        COUNT(*) FILTER (WHERE is_up)               AS up_count,
+                        COUNT(*) FILTER (WHERE NOT is_up)           AS down_count
+                    FROM checks
+                    WHERE monitor_id = %s
+                      AND created_at > NOW() - INTERVAL '24 hours';
+                    """,
+                    (monitor_id,),
+                )
+                total_24h, up_24h, down_24h = cur.fetchone()
+                uptime_24h = round(up_24h * 100.0 / total_24h, 2) if total_24h else None
+
+    except Exception as e:
+        print(f"DB monitor_status error: {e}")
+        flash("Ошибка базы данных.", "error")
+        return redirect(url_for("dashboard.index"))
+
+    return render_template(
+        "status.html",
+        monitor=monitor,
+        checks=checks,
+        total_24h=total_24h,
+        up_24h=up_24h,
+        down_24h=down_24h,
+        uptime_24h=uptime_24h,
+    )

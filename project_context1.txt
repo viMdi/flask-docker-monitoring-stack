@@ -209,13 +209,20 @@ def init_db():
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS checks (
                 id SERIAL PRIMARY KEY,
+                monitor_id INTEGER REFERENCES monitors(id) ON DELETE CASCADE,
                 url TEXT NOT NULL,
                 status_code INTEGER,
                 is_up BOOLEAN NOT NULL,
+                failure_reason TEXT,
                 ip_address VARCHAR(45),
                 created_at TIMESTAMP DEFAULT NOW()
             );
         """)
+
+        cursor.execute(
+            "ALTER TABLE checks ADD COLUMN IF NOT EXISTS monitor_id INTEGER REFERENCES monitors(id) ON DELETE CASCADE;"
+        )
+        cursor.execute("ALTER TABLE checks ADD COLUMN IF NOT EXISTS failure_reason TEXT;")
 
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS monitors (
@@ -470,9 +477,14 @@ def index():
             try:
                 with db_session() as conn:
                     with conn.cursor() as cur:
+                        reason = (
+                            "timeout/connection_error"
+                            if response is None
+                            else (f"http_{status_code}" if status_code >= 400 else None)
+                        )
                         cur.execute(
-                            "INSERT INTO checks (url, status_code, is_up, ip_address) VALUES (%s, %s, %s, %s)",
-                            (url, status_code, is_up, user_ip),
+                            "INSERT INTO checks (monitor_id, url, status_code, is_up, failure_reason, ip_address) VALUES (%s, %s, %s, %s, %s, %s)",
+                            (None, url, status_code, is_up, reason, user_ip),
                         )
             except Exception as e:
                 print(f"DB insert error: {e}")
@@ -651,18 +663,19 @@ volumes:
 *   **CI/CD:** GitHub Actions (GHCR + SSH). Встроен smoke-тест (`curl --fail-with-body` на `/ping`).
 
 ## 2. Стек и структура (Архитектура Blueprints)
-*   `app.py` — Точка входа, инициализация Flask, CSRF (`Flask-WTF`), `init_db` (ретраи), роуты `index` и `/ping`.
+*   `app.py` — Точка входа, инициализация Flask, CSRF (`Flask-WTF`), `init_db` (ретраи), роут `/ping` (Liveness).
 *   `models.py` — `db_session` (безопасное закрытие), `get_db_connection`, класс `User`, `PLAN_LIMITS` (Free=1, Pro=10, Business=None).
 *   `auth.py` — Blueprint авторизации (login, register, logout). Хеширование паролей.
-*   `dashboard.py` — Blueprint ЛК (dashboard, add_monitor, delete_monitor). Проверка лимитов тарифа.
+*   `dashboard.py` — Blueprint ЛК (index, add_monitor, delete_monitor, monitor_status). Проверка лимитов тарифа. Защита от IDOR.
+*   `public.py` — Blueprint главной страницы (index, db-test).
 *   `checker.py` — Воркер. SQL JOIN с `users` для интервалов (Free 5мин, Pro 1мин). State Machine для алертов. Heartbeat в OpsPulse.
 *   `utils.py` — Утилиты (SSRF, пиннинг IP, проверка SSL/Keyword, лимит тела 512КБ).
-*   `templates/` — HTML (Jinja2). Используют `url_for('blueprint.route')`.
+*   `templates/` — HTML (Jinja2). Используют `url_for('blueprint.route')`. Есть `status.html` для просмотра истории.
 
 ## 3. База данных (PostgreSQL)
 *   `users`: `id`, `username`, `password_hash`, `plan`, `created_at`.
 *   `monitors`: `id`, `user_id`, `url`, `telegram_chat_id`, `is_active`, `last_check`, `ssl_days_left`, `expected_keyword`, `last_is_up`, `last_alert_at`, `ssl_alert_date`.
-*   `checks`: `id`, `url`, `status_code`, `is_up`, `ip_address`, `created_at`.
+*   `checks`: `id`, `monitor_id` (FK на monitors с ON DELETE CASCADE), `url`, `status_code`, `is_up`, `failure_reason`, `ip_address`, `created_at`.
 
 ## 4. Безопасность и надежность (Реализовано)
 *   **Heartbeat:** Воркер пингует OpsPulse.
@@ -670,6 +683,7 @@ volumes:
 *   **SSRF/TOCTOU:** Пиннинг IP, проверка IPv6, allowlist портов.
 *   **CSRF:** На всех POST-формах.
 *   **DB:** `db_session` гарантирует отсутствие утечек.
+*   **IDOR:** В `monitor_status` проверяется `user_id = current_user.id`, чужие мониторы недоступны.
 
 ==> ./templates/login.html <==
 <!DOCTYPE html>
@@ -704,7 +718,7 @@ volumes:
 </head>
 <body>
     <div class="nav">
-        <a href="/" style="text-decoration:none;" class="logo-text"><span class="get">GET / </span><span class="code">200</span><span class="ok">&nbsp;OK</span></a>
+        <a href="{{ url_for('public.index') }}" style="text-decoration:none;" class="logo-text"><span class="get">GET / </span><span class="code">200</span><span class="ok">&nbsp;OK</span></a>
     </div>
 
     <div class="card">
@@ -850,7 +864,7 @@ footer { border-top: 1px solid var(--border); padding: 40px 0; text-align: cente
 <div class="bg-shape shape-2"></div>
 
 <nav>
-    <a href="/" class="logo-text"><span class="get">GET / </span><span class="code">200</span><span class="ok">&nbsp;OK</span><span class="cursor"></span></a>
+    <a href="{{ url_for('public.index') }}" class="logo-text"><span class="get">GET / </span><span class="code">200</span><span class="ok">&nbsp;OK</span><span class="cursor"></span></a>
     <div class="nav-links">
       <a href="#features">Возможности</a>
       <a href="#faq">FAQ</a>
@@ -970,7 +984,7 @@ footer { border-top: 1px solid var(--border); padding: 40px 0; text-align: cente
 </head>
 <body>
     <div class="nav">
-        <a href="/" style="text-decoration:none;" class="logo-text"><span class="get">GET / </span><span class="code">200</span><span class="ok">&nbsp;OK</span></a>
+        <a href="{{ url_for('public.index') }}" style="text-decoration:none;" class="logo-text"><span class="get">GET / </span><span class="code">200</span><span class="ok">&nbsp;OK</span></a>
     </div>
 
     <div class="card">
@@ -1448,11 +1462,14 @@ def check_all():
                 status_code = response.status_code if response is not None else None
                 is_up = False
                 failure_text = None
+                failure_reason = None
 
                 if response is None:
                     failure_text = f"🚨 {url} недоступен: {error_msg}"
+                    failure_reason = "timeout/connection_error"
                 elif status_code >= 400:
                     failure_text = f"🚨 {url} вернул HTTP {status_code}"
+                    failure_reason = f"http_{status_code}"
                 elif (
                     expected_keyword
                     and 200 <= status_code < 300
@@ -1461,6 +1478,7 @@ def check_all():
                     failure_text = (
                         f"⚠️ {url} доступен ({status_code}), но ключевое слово '{expected_keyword}' не найдено!"
                     )
+                    failure_reason = "keyword_missing"
                 else:
                     is_up = True
 
@@ -1484,8 +1502,8 @@ def check_all():
                     print(f"[OK] {url} (Status: {status_code})")
 
                 cursor.execute(
-                    "INSERT INTO checks (url, status_code, is_up) VALUES (%s, %s, %s);",
-                    (url, status_code, is_up),
+                    "INSERT INTO checks (monitor_id, url, status_code, is_up, failure_reason) VALUES (%s, %s, %s, %s, %s);",
+                    (monitor_id, url, status_code, is_up, failure_reason),
                 )
                 cursor.execute(
                     "UPDATE monitors SET last_check = NOW(), last_is_up = %s, "
@@ -1627,18 +1645,19 @@ HEARTBEAT_URL=
 
 ## Закрытые тикеты
 *   **#34-#43:** Безопасность, SSL, Keyword, Heartbeat.
-*   **#46 (Тарифы и Blueprints):**
-    *   Добавлена колонка `plan` в users (Free/Pro/Business).
-    *   Настроены лимиты при добавлении (в `dashboard.py`).
-    *   Настроен разный интервал проверок в `checker.py` (SQL JOIN).
-    *   **Сделан рефакторинг на Blueprints:** `app.py` разбит на `models.py`, `auth.py`, `dashboard.py`.
-    *   Все HTML-шаблоны переведены на `url_for('blueprint.name')`.
+*   **#46 (Тарифы):** Добавлена колонка `plan`, лимиты в `dashboard.py`, SQL JOIN в `checker.py`.
+*   **#47 (Рефакторинг):** Код разбит на Blueprints (`models.py`, `auth.py`, `dashboard.py`, `public.py`). Все HTML-шаблоны переведены на `url_for`.
 
-## Следующий этап
-Мы готовы к внедрению бизнес-фич. В бэклоге:
-1. Публичные статус-страницы (Status Pages).
-2. Интеграция ЮKassa (оплата).
-3. Email-уведомления (Brevo).
+## Следующий Тикет: #48.1 (Архитектура БД)
+**Цель:** Подготовить БД для будущих статус-страниц.
+1. Добавить `monitor_id` (FK на monitors) и `failure_reason` в таблицу `checks`.
+2. Обновить `checker.py` и `public.py` для записи этих данных.
+
+## Бэклог (P1)
+*   **Status Pages:** Публичные страницы статуса для Pro/Business.
+*   **ЮKassa:** Оплата тарифов.
+*   **Retention:** Очистка `checks` старше 30 дней.
+*   **Brevo:** Email-уведомления.
 
 ==> ./auth.py <==
 from flask import Blueprint, render_template, request, redirect, url_for, flash, session
@@ -1700,7 +1719,7 @@ def register():
         except Exception as e:
             print(f"DB register error: {e}")
             flash("Ошибка базы данных. Попробуйте позже.", "error")
-            return render_template("register.html")
+    return render_template("register.html")
 
 
 @auth_bp.route("/login", methods=["GET", "POST"])

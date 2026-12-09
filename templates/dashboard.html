@@ -162,7 +162,10 @@
                                     {% endif %}
                                 </td>
                                 <td>{{ monitor[6] if monitor[6] else '—' }}</td>
-                                <td>
+                                <td style="white-space: nowrap;">
+                                    <a href="{{ url_for('dashboard.monitor_status', monitor_id=monitor[0]) }}"
+                                       class="btn-delete" style="display:inline-block; text-decoration:none; margin-right:6px;"
+                                       title="Посмотреть статус">📊</a>
                                     <form action="{{ url_for('dashboard.delete_monitor', monitor_id=monitor[0]) }}" method="POST" style="display:inline;"
                                             onsubmit="return confirm('Вы уверены, что хотите удалить этот монитор?');">
                                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
