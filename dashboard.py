@@ -11,23 +11,16 @@ dashboard_bp = Blueprint("dashboard", __name__)
 @login_required
 def index():
     monitors = []
-    conn = None
-    cursor = None
     try:
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute(
-            "SELECT id, url, telegram_chat_id, is_active, last_check, ssl_days_left, expected_keyword FROM monitors WHERE user_id = %s ORDER BY id DESC",
-            (current_user.id,),
-        )
-        monitors = cursor.fetchall()
+        with db_session() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT id, url, telegram_chat_id, is_active, last_check, ssl_days_left, expected_keyword FROM monitors WHERE user_id = %s ORDER BY id DESC",
+                    (current_user.id,),
+                )
+                monitors = cur.fetchall()
     except Exception as e:
         print(f"DB dashboard select error: {e}")
-    finally:
-        if cursor:
-            cursor.close()
-        if conn:
-            conn.close()
 
     return render_template("dashboard.html", monitors=monitors)
 
@@ -145,3 +138,21 @@ def monitor_status(monitor_id):
         down_24h=down_24h,
         uptime_24h=uptime_24h,
     )
+
+
+@dashboard_bp.route("/delete_monitor/<int:monitor_id>", methods=["POST"])
+@login_required
+def delete_monitor(monitor_id):
+    try:
+        with db_session() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "DELETE FROM monitors WHERE id = %s and user_id = %s;",
+                    (monitor_id, current_user.id),
+                )
+        flash("Монитор удалён.", "success")
+    except Exception as e:
+        print(f"DB delete_monitor error: {e}")
+        flash("Ошибка при удалении.", "error")
+
+    return redirect(url_for("dashboard.index"))

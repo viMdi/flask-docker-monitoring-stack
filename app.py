@@ -5,7 +5,7 @@ from flask import Flask, flash, redirect, url_for
 from flask_login import LoginManager, current_user
 from werkzeug.middleware.proxy_fix import ProxyFix
 from flask_wtf.csrf import CSRFProtect, CSRFError
-from models import User, get_db_connection
+from models import User, get_db_connection, db_session
 from auth import auth_bp
 from dashboard import dashboard_bp
 from public import public_bp
@@ -46,24 +46,17 @@ login_manager.session_protection = "strong"
 
 @login_manager.user_loader
 def load_user(user_id):
-    conn = None
-    cur = None
     try:
-        conn = get_db_connection()
-        cur = conn.cursor()
-        cur.execute("SELECT id, username, plan FROM users WHERE id = %s;", (int(user_id),))
-        row = cur.fetchone()
-        if row:
-            return User(id=row[0], username=row[1], plan=row[2])
-        return None
+        with db_session() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT id, username, plan FROM users WHERE id = %s;", (int(user_id),))
+                row = cur.fetchone()
+                if row:
+                    return User(id=row[0], username=row[1], plan=row[2])
+                return None
     except Exception as e:
         print(f"DB load_user error: {e}")
         return None
-    finally:
-        if cur:
-            cur.close()
-        if conn:
-            conn.close()
 
 
 def init_db():
