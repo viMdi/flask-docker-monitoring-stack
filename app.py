@@ -6,8 +6,9 @@ from flask import Flask, flash, session, jsonify, redirect, render_template, req
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import generate_password_hash, check_password_hash
-from utils import is_safe_url, check_site_availability
 from flask_wtf.csrf import CSRFProtect, CSRFError
+from models import User, get_db_connection, db_session
+from auth import auth_bp
 
 
 load_dotenv()
@@ -23,6 +24,7 @@ app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
 csrf = CSRFProtect(app)
 
+app.register_blueprint(auth_bp)
 
 PLAN_LIMITS = {
     "free": 1,
@@ -51,13 +53,6 @@ login_manager.login_view = "login"
 login_manager.session_protection = "strong"
 
 
-class User(UserMixin):
-    def __init__(self, id, username, plan="free"):
-        self.id = id
-        self.username = username
-        self.plan = plan
-
-
 @login_manager.user_loader
 def load_user(user_id):
     conn = None
@@ -78,39 +73,6 @@ def load_user(user_id):
             cur.close()
         if conn:
             conn.close()
-
-
-def get_db_connection():
-    return psycopg2.connect(
-        dbname=os.getenv("DB_NAME"),
-        user=os.getenv("DB_USER"),
-        password=os.getenv("DB_PASSWORD"),
-        host="psqldatabases",
-        port="5432",
-        connect_timeout=3,
-    )
-
-
-@contextmanager
-def db_session():
-    conn = get_db_connection()
-    try:
-        yield conn
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
-
-
-def if_safe_next(target):
-    if not target:
-        return False
-    if "\\" in target or any(ord(c) < 32 for c in target):
-        return False
-    parsed = urlparse(target)
-    return parsed.scheme == "" and parsed.netloc == "" and target.startswith("/") and not target.startswith("//")
 
 
 def init_db():
@@ -210,97 +172,6 @@ def send_telegram_alert(url, status_code):
         requests.post(api_url, json={"chat_id": chat_id, "text": text}, timeout=5)
     except Exception as e:
         print(f"Telegram error: {e}")
-
-
-@app.route("/register", methods=["GET", "POST"])
-def register():
-    if current_user.is_authenticated:
-        return redirect(url_for("dashboard"))
-
-    if request.method == "POST":
-        username = request.form.get("username", "").strip()
-        password = request.form.get("password", "")
-
-        if not (3 <= len(username) <= 32):
-            flash("Логин должен быть от 3 до 32 символов.", "error")
-            return render_template("register.html")
-
-        if not (6 <= len(password) <= 128):
-            flash("Пароль должен быть от 6 до 128 символов.", "error")
-            return render_template("register.html")
-
-        if not (any(char.isalpha() for char in password) and any(char.isdigit() for char in password)):
-            flash("Пароль должен содержать хотя бы одну букву и одну цифру.", "error")
-            return render_template("register.html")
-
-        password_hash = generate_password_hash(password)
-        conn = get_db_connection()
-        cursor = conn.cursor()
-
-        try:
-            cursor.execute(
-                "INSERT INTO users (username, password_hash) VALUES (%s, %s);",
-                (username, password_hash),
-            )
-            conn.commit()
-            flash("Регистрация успешна! Теперь войдите.", "success")
-            return redirect(url_for("login"))
-
-        except psycopg2.errors.UniqueViolation:
-            conn.rollback()
-            flash("Такой логин уже занят", "error")
-            return render_template("register.html")
-
-        finally:
-            cursor.close()
-            conn.close()
-
-    return render_template("register.html")
-
-
-@app.route("/login", methods=["GET", "POST"])
-def login():
-    if current_user.is_authenticated:
-        return redirect(url_for("dashboard"))
-
-    if request.method == "POST":
-        username = request.form.get("username", "").strip()
-        password = request.form.get("password", "")
-        next_page = request.args.get("next") or request.form.get("next")
-        try:
-            with db_session() as conn:
-                with conn.cursor() as cur:
-                    cur.execute(
-                        "SELECT id, username, password_hash, plan FROM users WHERE username = %s;",
-                        (username,),
-                    )
-                    row = cur.fetchone()
-        except Exception as e:
-            print(f"DB login error: {e}")
-            flash("Сервис временно недоступен. Попробуйте позже.", "error")
-            return render_template("login.html")
-
-        if row and check_password_hash(row[2], password):
-            session.clear()
-            login_user(User(id=row[0], username=row[1], plan=row[3]))
-
-            if if_safe_next(next_page):
-                return redirect(next_page)
-
-            return redirect(url_for("dashboard"))
-
-        flash("Неверный логин или пароль", "error")
-
-    return render_template("login.html")
-
-
-@app.route("/logout", methods=["POST"])
-@login_required
-def logout():
-    logout_user()
-    session.clear()
-    flash("Вы вышли из системы.", "success")
-    return redirect(url_for("login"))
 
 
 @app.route("/dashboard", methods=["GET"])

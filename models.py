@@ -1,0 +1,35 @@
+import os
+import psycopg2
+from contextlib import contextmanager
+from flask_login import UserMixin
+
+
+class User(UserMixin):
+    def __init__(self, id, username, plan="free"):
+        self.id = id
+        self.username = username
+        self.plan = plan
+
+
+def get_db_connection():
+    return psycopg2.connect(
+        dbname=os.getenv("DB_NAME"),
+        user=os.getenv("DB_USER"),
+        password=os.getenv("DB_PASSWORD"),
+        host="psqldatabases",
+        port="5432",
+        connect_timeout=3,
+    )
+
+
+@contextmanager
+def db_session():
+    conn = get_db_connection()
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()

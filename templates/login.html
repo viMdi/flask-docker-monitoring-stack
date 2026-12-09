@@ -44,7 +44,7 @@
             {% endif %}
         {% endwith %}
 
-        <form action="/login" method="POST">
+        <form action="{{ url_for('auth.login') }}" method="POST">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="next" value="{{ request.args.get('next', '') }}">
             <input type="text" name="username" placeholder="Логин" required autocomplete="off">
@@ -53,7 +53,7 @@
         </form>
 
         <div class="links">
-            <span style="color: var(--text-muted);">Нет аккаунта? <a href="/register" style="color: var(--accent); font-weight: 500;">Зарегистрироваться</a></span>
+            <span style="color: var(--text-muted);">Нет аккаунта? <a href="{{ url_for('auth.register') }}" style="color: var(--accent); font-weight: 500;">Зарегистрироваться</a></span>
             <a href="/">← На главную</a>
         </div>
     </div>
