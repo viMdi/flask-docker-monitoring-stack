@@ -65,7 +65,7 @@ def load_user(user_id):
     try:
         conn = get_db_connection()
         cur = conn.cursor()
-        cur.execute("SELECT id, username FROM users WHERE id = %s;", (int(user_id),))
+        cur.execute("SELECT id, username, plan FROM users WHERE id = %s;", (int(user_id),))
         row = cur.fetchone()
         if row:
             return User(id=row[0], username=row[1], plan=row[2])
