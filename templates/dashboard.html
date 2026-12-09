@@ -61,6 +61,21 @@
         .flash-success { background: rgba(16, 185, 129, 0.1); color: var(--success); border: 1px solid rgba(16, 185, 129, 0.2); }
         .btn-delete { background: transparent; color: var(--text-muted); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; cursor: pointer; transition: all 0.2s; }
         .btn-delete:hover { background: rgba(239, 68, 68, 0.1); color: var(--error); border-color: var(--error); }
+
+        .plan-badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            margin-left: 12px;
+            vertical-align: middle;
+        }
+        .plan-free { background: rgba(115, 115, 115, 0.1); color: var(--text-muted); border: 1px solid var(--border); }
+        .plan-pro { background: rgba(255, 153, 19, 0.15); color: var(--accent-dark); border: 1px solid rgba(255, 153, 19, 0.3); }
+        .plan-business { background: rgba(16, 185, 129, 0.1); color: var(--success); border: 1px solid rgba(16, 185, 129, 0.2); }
     </style>
 </head>
 <body>
@@ -76,7 +91,12 @@
     </nav>
 
     <div class="container">
-        <h1>Панель управления</h1>
+        <h1 style="display: flex; align-items: center;">
+            Панель управления
+            <span class="plan-badge plan-{{ current_user.plan }}">
+                {{ current_user.plan }}
+            </span>
+        </h1>
 
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
