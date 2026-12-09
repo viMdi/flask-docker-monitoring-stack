@@ -57,7 +57,7 @@ def register():
         except Exception as e:
             print(f"DB register error: {e}")
             flash("Ошибка базы данных. Попробуйте позже.", "error")
-            return render_template("register.html")
+    return render_template("register.html")
 
 
 @auth_bp.route("/login", methods=["GET", "POST"])
