@@ -80,9 +80,9 @@
 </head>
 <body>
     <nav>
-        <a href="/" class="logo-text"><span class="get">GET / </span><span class="code">200</span><span class="ok">&nbsp;OK</span></a>
+        <a href="{{ url_for('index') }}" class="logo-text"><span class="get">GET / </span><span class="code">200</span><span class="ok">&nbsp;OK</span></a>
         <div class="nav-links">
-            <a href="/"><span>&larr;</span> На главную</a>
+            <a href="{{ url_for('index') }}"><span>&larr;</span> На главную</a>
             <form action="{{ url_for('auth.logout') }}" method="POST" style="display:inline;">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" style="background:none; border:none; color:var(--error); font-weight:600; cursor:pointer; font-size:14px; font-family:inherit;">Выйти</button>
@@ -111,7 +111,7 @@
         <div class="card">
             <h3>Добавить сайт на мониторинг</h3>
             <p style="color: var(--text-muted); font-size: 14px; margin-bottom: 20px;">Введите URL и ваш Telegram ID (узнать можно у бота @userinfobot).</p>
-            <form action="{{ url_for('add_monitor') }}" method="post">
+            <form action="{{ url_for('dashboard.add_monitor') }}" method="post">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="text" name="url" placeholder="Например, google.com" autocomplete="off" required>
                 <input type="text" name="telegram_chat_id" placeholder="Telegram Chat ID" autocomplete="off" required>
@@ -163,7 +163,7 @@
                                 </td>
                                 <td>{{ monitor[6] if monitor[6] else '—' }}</td>
                                 <td>
-                                    <form action="{{ url_for('delete_monitor', monitor_id=monitor[0]) }}" method="POST" style="display:inline;"
+                                    <form action="{{ url_for('dashboard.delete_monitor', monitor_id=monitor[0]) }}" method="POST" style="display:inline;"
                                             onsubmit="return confirm('Вы уверены, что хотите удалить этот монитор?');">
                                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                         <button type="submit" class="btn-delete" title="Удалить монитор">✕</button>

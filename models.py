@@ -33,3 +33,14 @@ def db_session():
         raise
     finally:
         conn.close()
+
+
+PLAN_LIMITS = {
+    "free": 1,
+    "pro": 10,
+    "business": None,
+}
+
+
+def get_monitor_limit(plan: str):
+    return PLAN_LIMITS.get(plan, PLAN_LIMITS["free"])

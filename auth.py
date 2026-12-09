@@ -21,7 +21,7 @@ def if_safe_next(target):
 @auth_bp.route("/register", methods=["GET", "POST"])
 def register():
     if current_user.is_authenticated:
-        return redirect(url_for("dashboard"))
+        return redirect(url_for("dashboard.index"))
 
     if request.method == "POST":
         username = request.form.get("username", "").strip()
@@ -67,7 +67,7 @@ def register():
 @auth_bp.route("/login", methods=["GET", "POST"])
 def login():
     if current_user.is_authenticated:
-        return redirect(url_for("dashboard"))
+        return redirect(url_for("dashboard.index"))
 
     if request.method == "POST":
         username = request.form.get("username", "").strip()
@@ -93,7 +93,7 @@ def login():
             if if_safe_next(next_page):
                 return redirect(next_page)
 
-            return redirect(url_for("dashboard"))
+            return redirect(url_for("dashboard.index"))
 
         flash("Неверный логин или пароль", "error")
 

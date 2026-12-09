@@ -1,0 +1,134 @@
+from flask import Blueprint, render_template, request, redirect, url_for, flash
+from flask_login import login_required, current_user
+import psycopg2
+from models import get_db_connection, db_session, get_monitor_limit
+from utils import is_safe_url
+
+dashboard_bp = Blueprint("dashboard", __name__)
+
+
+@dashboard_bp.route("/dashboard", methods=["GET"])
+@login_required
+def index():
+    monitors = []
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT id, url, telegram_chat_id, is_active, last_check, ssl_days_left, expected_keyword FROM monitors WHERE user_id = %s ORDER BY id DESC",
+            (current_user.id,),
+        )
+        monitors = cursor.fetchall()
+    except Exception as e:
+        print(f"DB dashboard select error: {e}")
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
+
+    return render_template("dashboard.html", monitors=monitors)
+
+
+@dashboard_bp.route("/add_monitor", methods=["POST"])
+@login_required
+def add_monitor():
+    url = request.form.get("url", "").strip()
+
+    if url and not url.startswith(("http://", "https://")):
+        url = "https://" + url
+    telegram_chat_id = request.form.get("telegram_chat_id", "").strip()
+    expected_keyword = request.form.get("expected_keyword", "").strip() or None
+
+    if expected_keyword and len(expected_keyword) > 255:
+        flash("Ошибка: ключевое слово не должно превышать 255 символов.", "error")
+        return redirect(url_for("dashboard.index"))
+
+    if url and telegram_chat_id:
+        try:
+            with db_session() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT COUNT(*) FROM monitors WHERE user_id = %s;",
+                        (current_user.id,),
+                    )
+                    current_count = cur.fetchone()[0]
+        except Exception as e:
+            print(f"DB count_monitors error: {e}")
+            flash("Ошибка базы данных. Попробуйте позже.", "error")
+            return redirect(url_for("dashboard.index"))
+
+        limit = get_monitor_limit(current_user.plan)
+        if limit is not None and current_count >= limit:
+            flash(
+                f"Лимит тарифа «{current_user.plan}» — {limit} монитор(ов). Обновите тариф, чтобы добавить больше.",
+                "error",
+            )
+            return redirect(url_for("dashboard.index"))
+
+    if url:
+        is_safe, error_msg = is_safe_url(url)
+        if not is_safe:
+            flash(f"Ошибка: {error_msg}", "error")
+            return redirect(url_for("dashboard.index"))
+    if url and telegram_chat_id:
+        conn = None
+        cursor = None
+        try:
+            conn = get_db_connection()
+            cursor = conn.cursor()
+            cursor.execute(
+                "INSERT INTO monitors (user_id, url, telegram_chat_id, expected_keyword) VALUES (%s, %s, %s, %s)",
+                (current_user.id, url, telegram_chat_id, expected_keyword),
+            )
+            conn.commit()
+            flash(f"Сайт {url} успешно добавлен в мониторинг!", "success")
+
+        except psycopg2.errors.UniqueViolation:
+            if conn:
+                conn.rollback()
+            flash(f"Ошибка: сайт {url} уже есть в вашем списке.", "error")
+
+        except Exception as e:
+            if conn:
+                conn.rollback()
+            print(f"DB add_monitor error: {e}")
+            flash("Произошла ошибка при добавлении сайта.", "error")
+
+        finally:
+            if cursor:
+                cursor.close()
+            if conn:
+                conn.close()
+
+    return redirect(url_for("dashboard.index"))
+
+
+@dashboard_bp.route("/delete_monitor/<int:monitor_id>", methods=["POST"])
+@login_required
+def delete_monitor(monitor_id):
+    try:
+        conn = get_db_connection()
+    except Exception as e:
+        print(f"DB connection error in delete_monitor: {e}")
+        flash("Ошибка базы данных", "error")
+        return redirect(url_for("dashboard.index"))
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "DELETE FROM monitors WHERE id = %s and user_id = %s;",
+            (monitor_id, current_user.id),
+        )
+        conn.commit()
+        flash("Монитор удалён.", "success")
+    except Exception as e:
+        conn.rollback()
+        print(f"DB delete_monitor error: {e}")
+        flash("Ошибка при удалении.", "error")
+    finally:
+        cursor.close()
+        conn.close()
+
+    return redirect(url_for("dashboard.index"))
