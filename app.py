@@ -24,6 +24,17 @@ app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 csrf = CSRFProtect(app)
 
 
+PLAN_LIMITS = {
+    "free": 1,
+    "pro": 10,
+    "business": None,
+}
+
+
+def get_monitor_limit(plan: str):
+    return PLAN_LIMITS.get(plan, PLAN_LIMITS["free"])
+
+
 @app.errorhandler(CSRFError)
 def handle_csrf_error(e):
     flash("Форма устарела или открыта слишком долго. Обновите страницу и попробуйте снова.", "error")
@@ -41,9 +52,10 @@ login_manager.session_protection = "strong"
 
 
 class User(UserMixin):
-    def __init__(self, id, username):
+    def __init__(self, id, username, plan="free"):
         self.id = id
         self.username = username
+        self.plan = plan
 
 
 @login_manager.user_loader
@@ -56,7 +68,7 @@ def load_user(user_id):
         cur.execute("SELECT id, username FROM users WHERE id = %s;", (int(user_id),))
         row = cur.fetchone()
         if row:
-            return User(id=row[0], username=row[1])
+            return User(id=row[0], username=row[1], plan=row[2])
         return None
     except Exception as e:
         print(f"DB load_user error: {e}")
@@ -259,7 +271,7 @@ def login():
             with db_session() as conn:
                 with conn.cursor() as cur:
                     cur.execute(
-                        "SELECT id, username, password_hash FROM users WHERE username = %s;",
+                        "SELECT id, username, password_hash, plan FROM users WHERE username = %s;",
                         (username,),
                     )
                     row = cur.fetchone()
@@ -270,7 +282,7 @@ def login():
 
         if row and check_password_hash(row[2], password):
             session.clear()
-            login_user(User(id=row[0], username=row[1]))
+            login_user(User(id=row[0], username=row[1], plan=row[3]))
 
             if if_safe_next(next_page):
                 return redirect(next_page)
@@ -329,6 +341,28 @@ def add_monitor():
     if expected_keyword and len(expected_keyword) > 255:
         flash("Ошибка: ключевое слово не должно превышать 255 символов.", "error")
         return redirect(url_for("dashboard"))
+
+    if url and telegram_chat_id:
+        try:
+            with db_session() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT COUNT(*) FROM monitors WHERE user_id = %s;",
+                        (current_user.id,),
+                    )
+                    current_count = cur.fetchone()[0]
+        except Exception as e:
+            print(f"DB count_monitors error: {e}")
+            flash("Ошибка базы данных. Попробуйте позже.", "error")
+            return redirect(url_for("dashboard"))
+
+        limit = get_monitor_limit(current_user.plan)
+        if limit is not None and current_count >= limit:
+            flash(
+                f"Лимит тарифа «{current_user.plan}» — {limit} монитор(ов). Обновите тариф, чтобы добавить больше.",
+                "error",
+            )
+            return redirect(url_for("dashboard"))
 
     if url:
         is_safe, error_msg = is_safe_url(url)
