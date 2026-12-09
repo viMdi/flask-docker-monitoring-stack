@@ -44,7 +44,7 @@
             {% endif %}
         {% endwith %}
 
-        <form action="/register" method="POST">
+        <form action="{{ url_for('auth.register') }}" method="POST">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="text" name="username" placeholder="Логин (3–32 символа)" required minlength="3" maxlength="32" autocomplete="username">
             <input type="password" name="password" placeholder="Пароль (от 6 символов, буква и цифра)" required minlength="6" maxlength="128" pattern="(?=.*[A-Za-zА-Яа-яЁё])(?=.*\d).{6,128}" title="Минимум 6 символов, хотя бы одна буква и одна цифра" autocomplete="new-password">
@@ -52,8 +52,8 @@
         </form>
 
         <div class="links">
-            <span style="color: var(--text-muted);">Уже есть аккаунт? <a href="/login" style="color: var(--accent); font-weight: 500;">Войти</a></span>
-            <a href="/">← На главную</a>
+            <span style="color: var(--text-muted);">Уже есть аккаунт? <a href="{{ url_for('auth.login') }}" style="color: var(--accent); font-weight: 500;">Войти</a></span>
+            <a href="{{ url_for('index') }}">← На главную</a>
         </div>
     </div>
 </body>

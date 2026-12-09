@@ -62,10 +62,7 @@ def add_monitor():
 
         limit = get_monitor_limit(current_user.plan)
         if limit is not None and current_count >= limit:
-            flash(
-                f"Лимит тарифа «{current_user.plan}» — {limit} монитор(ов). Обновите тариф, чтобы добавить больше.",
-                "error",
-            )
+            flash(f"Лимит тарифа «{current_user.plan}» — {limit} монитор(ов). Обновите тариф.", "error")
             return redirect(url_for("dashboard.index"))
 
     if url:
@@ -73,35 +70,21 @@ def add_monitor():
         if not is_safe:
             flash(f"Ошибка: {error_msg}", "error")
             return redirect(url_for("dashboard.index"))
+
     if url and telegram_chat_id:
-        conn = None
-        cursor = None
         try:
-            conn = get_db_connection()
-            cursor = conn.cursor()
-            cursor.execute(
-                "INSERT INTO monitors (user_id, url, telegram_chat_id, expected_keyword) VALUES (%s, %s, %s, %s)",
-                (current_user.id, url, telegram_chat_id, expected_keyword),
-            )
-            conn.commit()
+            with db_session() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "INSERT INTO monitors (user_id, url, telegram_chat_id, expected_keyword) VALUES (%s, %s, %s, %s)",
+                        (current_user.id, url, telegram_chat_id, expected_keyword),
+                    )
             flash(f"Сайт {url} успешно добавлен в мониторинг!", "success")
-
         except psycopg2.errors.UniqueViolation:
-            if conn:
-                conn.rollback()
             flash(f"Ошибка: сайт {url} уже есть в вашем списке.", "error")
-
         except Exception as e:
-            if conn:
-                conn.rollback()
             print(f"DB add_monitor error: {e}")
             flash("Произошла ошибка при добавлении сайта.", "error")
-
-        finally:
-            if cursor:
-                cursor.close()
-            if conn:
-                conn.close()
 
     return redirect(url_for("dashboard.index"))
 
@@ -110,25 +93,15 @@ def add_monitor():
 @login_required
 def delete_monitor(monitor_id):
     try:
-        conn = get_db_connection()
-    except Exception as e:
-        print(f"DB connection error in delete_monitor: {e}")
-        flash("Ошибка базы данных", "error")
-        return redirect(url_for("dashboard.index"))
-    cursor = conn.cursor()
-    try:
-        cursor.execute(
-            "DELETE FROM monitors WHERE id = %s and user_id = %s;",
-            (monitor_id, current_user.id),
-        )
-        conn.commit()
+        with db_session() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "DELETE FROM monitors WHERE id = %s and user_id = %s;",
+                    (monitor_id, current_user.id),
+                )
         flash("Монитор удалён.", "success")
     except Exception as e:
-        conn.rollback()
         print(f"DB delete_monitor error: {e}")
         flash("Ошибка при удалении.", "error")
-    finally:
-        cursor.close()
-        conn.close()
 
     return redirect(url_for("dashboard.index"))
