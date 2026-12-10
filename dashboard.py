@@ -1,3 +1,4 @@
+import secrets
 import psycopg2
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
@@ -68,9 +69,12 @@ def add_monitor():
         try:
             with db_session() as conn:
                 with conn.cursor() as cur:
+                    public_token = secrets.token_urlsafe(16)
                     cur.execute(
-                        "INSERT INTO monitors (user_id, url, telegram_chat_id, expected_keyword) VALUES (%s, %s, %s, %s)",
-                        (current_user.id, url, telegram_chat_id, expected_keyword),
+                        "INSERT INTO monitors "
+                        "(user_id, url, telegram_chat_id, expected_keyword, public_token) "
+                        "VALUES (%s, %s, %s, %s, %s)",
+                        (current_user.id, url, telegram_chat_id, expected_keyword, public_token),
                     )
             flash(f"Сайт {url} успешно добавлен в мониторинг!", "success")
         except psycopg2.errors.UniqueViolation:

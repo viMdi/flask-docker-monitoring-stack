@@ -1,4 +1,5 @@
 import os
+import secrets
 import time
 
 from dotenv import load_dotenv
@@ -127,6 +128,25 @@ def init_db():
                 END IF;
             END $$;
         """)
+
+        cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS public_token VARCHAR(64);")
+        cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS is_public BOOLEAN NOT NULL DEFAULT FALSE;")
+        cursor.execute("""
+            DO $$
+            BEGIN
+                ALTER TABLE monitors ADD CONSTRAINT uq_monitors_public_token UNIQUE (public_token);
+            EXCEPTION WHEN duplicate_object OR duplicate_table THEN NULL;
+            END $$;
+        """)
+
+        cursor.execute("SELECT id FROM monitors WHERE public_token IS NULL;")
+        for (row_id,) in cursor.fetchall():
+            cursor.execute(
+                "UPDATE monitors SET public_token = %s WHERE id = %s;",
+                (secrets.token_urlsafe(16), row_id),
+            )
+
+        cursor.execute("ALTER TABLE monitors ALTER COLUMN public_token SET NOT NULL;")
 
         cursor.execute("""
             DO $$
