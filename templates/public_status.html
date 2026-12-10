@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Статус {{ url }}</title>
+<style>
+:root {
+--bg: #FAFAFA; --text: #1a1a1a; --text-muted: #737373; --border: #e5e5e5;
+--success: #10B981; --error: #ef4444; --warn: #FF9913;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+background: var(--bg); color: var(--text); line-height: 1.6; }
+a { color: inherit; text-decoration: none; }
+.container { max-width: 900px; margin: 40px auto; padding: 0 24px; }
+h1 { font-size: 24px; word-break: break-all; margin-bottom: 8px; }
+.subtitle { color: var(--text-muted); font-size: 14px; margin-bottom: 24px; }
+.banner { padding: 16px 20px; border-radius: 12px; font-weight: 600; margin-bottom: 24px; }
+.banner-up { background: rgba(16,185,129,0.1); color: var(--success); border: 1px solid rgba(16,185,129,0.25); }
+.banner-down { background: rgba(239,68,68,0.1); color: var(--error); border: 1px solid rgba(239,68,68,0.25); }
+.banner-unknown { background: #fff; color: var(--text-muted); border: 1px solid var(--border); }
+.summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+.stat { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+.stat-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em;
+color: var(--text-muted); font-weight: 600; margin-bottom: 6px; }
+.stat-value { font-size: 22px; font-weight: 700; }
+.ok { color: var(--success); }
+.err { color: var(--error); }
+.card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 20px; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 14px; }
+th { color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
+.badge { padding: 3px 10px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+.badge-up { background: rgba(16,185,129,0.1); color: var(--success); }
+.badge-down { background: rgba(239,68,68,0.1); color: var(--error); }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--text-muted); }
+footer { margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--border);
+text-align: center; color: var(--text-muted); font-size: 13px; }
+@media (max-width: 700px) { .summary { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<div class="container">
+<h1>{{ url }}</h1>
+<p class="subtitle">
+{% if is_active %}Мониторинг активен{% else %}Мониторинг на паузе{% endif %}
+&nbsp;·&nbsp; последние 50 проверок
+{% if ssl_days_left is not none %}&nbsp;·&nbsp; SSL: {{ ssl_days_left }} дн.{% endif %}
+</p>
+
+{% if last_is_up is none %}
+<div class="banner banner-unknown">Ожидаем первую проверку</div>
+{% elif last_is_up %}
+<div class="banner banner-up">✓ Сайт работает</div>
+{% else %}
+<div class="banner banner-down">✕ Сайт недоступен</div>
+{% endif %}
+
+<div class="summary">
+<div class="stat">
+<div class="stat-label">Uptime 24ч</div>
+<div class="stat-value {% if uptime_24h is not none and uptime_24h >= 99 %}ok{% elif uptime_24h is not none and uptime_24h < 90 %}err{% endif %}">
+{% if uptime_24h is not none %}{{ uptime_24h }}%{% else %}—{% endif %}
+</div>
+</div>
+<div class="stat"><div class="stat-label">Всего за 24ч</div><div class="stat-value">{{ total_24h }}</div></div>
+<div class="stat"><div class="stat-label">UP</div><div class="stat-value ok">{{ up_24h }}</div></div>
+<div class="stat"><div class="stat-label">DOWN</div><div class="stat-value err">{{ down_24h }}</div></div>
+</div>
+
+<div class="card">
+{% if checks %}
+<table>
+<thead>
+<tr><th>Время (UTC)</th><th>HTTP</th><th>Статус</th><th>Причина</th></tr>
+</thead>
+<tbody>
+{% for c in checks %}
+<tr>
+<td class="mono">{{ c[0].strftime('%d.%m.%Y %H:%M:%S') }}</td>
+<td><strong>{{ c[1] if c[1] is not none else '—' }}</strong></td>
+<td>
+{% if c[2] %}<span class="badge badge-up">UP</span>{% else %}<span class="badge badge-down">DOWN</span>{% endif %}
+</td>
+<td class="mono">{{ c[3] or '—' }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+{% else %}
+<p style="color: var(--text-muted);">Проверок пока нет. Данные появятся после первого цикла мониторинга.</p>
+{% endif %}
+</div>
+
+<footer>Мониторинг предоставлен <a href="{{ url_for('public.index') }}">SilentPing</a></footer>
+</div>
+</body>
+</html>

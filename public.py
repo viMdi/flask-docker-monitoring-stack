@@ -145,24 +145,15 @@ def public_status(token):
         print(f"DB public_status error: {e}")
         abort(500)
 
-    return jsonify(
-        {
-            "url": url,
-            "is_active": is_active,
-            "last_is_up": last_is_up,
-            "ssl_days_left": ssl_days_left,
-            "uptime_24h": round(up_24h * 100.0 / total_24h, 2) if total_24h else None,
-            "total_24h": total_24h,
-            "up_24h": up_24h,
-            "down_24h": down_24h,
-            "checks": [
-                {
-                    "created_at": c[0].isoformat(),
-                    "status_code": c[1],
-                    "is_up": c[2],
-                    "failure_reason": c[3],
-                }
-                for c in checks
-            ],
-        }
+    return render_template(
+        "public_status.html",
+        url=url,
+        is_active=is_active,
+        last_is_up=last_is_up,
+        ssl_days_left=ssl_days_left,
+        uptime_24h=round(up_24h * 100.0 / total_24h, 2) if total_24h else None,
+        total_24h=total_24h,
+        up_24h=up_24h,
+        down_24h=down_24h,
+        checks=checks,
     )
