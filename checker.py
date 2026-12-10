@@ -92,16 +92,23 @@ def check_all():
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
-        cur.execute(
+        cursor.execute(
             """
-                SELECT m.id, m.url, m.telegram_chat_id, m.last_is_up, m.last_alert_at,
-                       m.expected_keyword, u.plan, u.check_interval, m.user_id
-                FROM monitors m
-                JOIN users u ON m.user_id = u.id
-                WHERE m.is_active = TRUE
-                  AND (m.last_check IS NULL
-                       OR m.last_check < NOW() - ((u.check_interval * 60 - %s) || ' seconds')::INTERVAL)
-                """,
+            SELECT m.id, m.url, m.telegram_chat_id, m.expected_keyword,
+                   m.last_is_up, m.last_alert_at, m.ssl_alert_date
+            FROM monitors m
+            JOIN users u ON m.user_id = u.id
+            WHERE m.is_active = TRUE
+              AND (
+                m.last_check IS NULL
+                OR m.last_check < NOW() - (
+                  CASE
+                    WHEN u.plan = 'free' THEN INTERVAL '5 minutes'
+                    ELSE INTERVAL '1 minute'
+                  END
+                ) + (%s * INTERVAL '1 second')
+              );
+            """,
             (SCHEDULE_TOLERANCE_SECONDS,),
         )
         monitors = cursor.fetchall()
