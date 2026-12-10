@@ -90,7 +90,7 @@ def init_db():
                 url TEXT NOT NULL UNIQUE,
                 telegram_chat_id TEXT NOT NULL,
                 is_active BOOLEAN DEFAULT TRUE,
-                last_check TIMESTAMP
+                last_check TIMESTAMPTZ
             );
         """)
         cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS user_id INTEGER;")
@@ -108,6 +108,24 @@ def init_db():
         cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS last_is_up BOOLEAN;")
         cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS last_alert_at TIMESTAMPTZ;")
         cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS ssl_alert_date DATE;")
+
+        cursor.execute("""
+            DO $$
+            BEGIN
+                IF EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public'
+                      AND table_name = 'monitors'
+                      AND column_name = 'last_check'
+                      AND data_type = 'timestamp without time zone'
+                ) THEN
+                    ALTER TABLE monitors
+                        ALTER COLUMN last_check TYPE TIMESTAMPTZ
+                        USING last_check AT TIME ZONE 'UTC';
+                END IF;
+            END $$;
+        """)
+
         cursor.execute("""
             DO $$
             BEGIN
@@ -125,13 +143,31 @@ def init_db():
                 is_up BOOLEAN NOT NULL,
                 failure_reason TEXT,
                 ip_address VARCHAR(45),
-                created_at TIMESTAMP DEFAULT NOW()
+                created_at TIMESTAMPTZ DEFAULT NOW()
             );
         """)
         cursor.execute(
             "ALTER TABLE checks ADD COLUMN IF NOT EXISTS monitor_id INTEGER REFERENCES monitors(id) ON DELETE CASCADE;"
         )
         cursor.execute("ALTER TABLE checks ADD COLUMN IF NOT EXISTS failure_reason TEXT;")
+
+        cursor.execute("""
+            DO $$
+            BEGIN
+                IF EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public'
+                      AND table_name = 'checks'
+                      AND column_name = 'created_at'
+                      AND data_type = 'timestamp without time zone'
+                ) THEN
+                    ALTER TABLE checks
+                        ALTER COLUMN created_at TYPE TIMESTAMPTZ
+                        USING created_at AT TIME ZONE 'UTC';
+                END IF;
+            END $$;
+        """)
+
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_checks_monitor_created ON checks (monitor_id, created_at DESC);")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_checks_created ON checks (created_at);")
 
