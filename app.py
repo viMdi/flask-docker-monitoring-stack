@@ -132,6 +132,8 @@ def init_db():
             "ALTER TABLE checks ADD COLUMN IF NOT EXISTS monitor_id INTEGER REFERENCES monitors(id) ON DELETE CASCADE;"
         )
         cursor.execute("ALTER TABLE checks ADD COLUMN IF NOT EXISTS failure_reason TEXT;")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_checks_monitor_created ON checks (monitor_id, created_at DESC);")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_checks_created ON checks (created_at);")
 
         conn.commit()
         cursor.close()
