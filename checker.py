@@ -246,5 +246,3 @@ if __name__ == "__main__":
 
         elapsed = time.monotonic() - started
         time.sleep(max(5, 60 - elapsed))
-
-print(undefined_gate_test)
