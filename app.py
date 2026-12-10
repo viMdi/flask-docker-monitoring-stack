@@ -82,8 +82,39 @@ def init_db():
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
         """)
-
         cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS plan VARCHAR(16) NOT NULL DEFAULT 'free';")
+
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS monitors (
+                id SERIAL PRIMARY KEY,
+                url TEXT NOT NULL UNIQUE,
+                telegram_chat_id TEXT NOT NULL,
+                is_active BOOLEAN DEFAULT TRUE,
+                last_check TIMESTAMP
+            );
+        """)
+        cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS user_id INTEGER;")
+        cursor.execute("""
+            DO $$
+            BEGIN
+                ALTER TABLE monitors ADD CONSTRAINT fk_monitors_user
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+            EXCEPTION WHEN duplicate_object THEN NULL;
+            END $$;
+        """)
+        cursor.execute("ALTER TABLE monitors DROP CONSTRAINT IF EXISTS monitors_url_key;")
+        cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS ssl_days_left INTEGER;")
+        cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS expected_keyword TEXT;")
+        cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS last_is_up BOOLEAN;")
+        cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS last_alert_at TIMESTAMPTZ;")
+        cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS ssl_alert_date DATE;")
+        cursor.execute("""
+            DO $$
+            BEGIN
+                ALTER TABLE monitors ADD CONSTRAINT uq_monitors_user_url UNIQUE (user_id, url);
+            EXCEPTION WHEN duplicate_object OR duplicate_table THEN NULL;
+            END $$;
+        """)
 
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS checks (
@@ -97,47 +128,10 @@ def init_db():
                 created_at TIMESTAMP DEFAULT NOW()
             );
         """)
-
         cursor.execute(
             "ALTER TABLE checks ADD COLUMN IF NOT EXISTS monitor_id INTEGER REFERENCES monitors(id) ON DELETE CASCADE;"
         )
         cursor.execute("ALTER TABLE checks ADD COLUMN IF NOT EXISTS failure_reason TEXT;")
-
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS monitors (
-                id SERIAL PRIMARY KEY,
-                url TEXT NOT NULL UNIQUE,
-                telegram_chat_id TEXT NOT NULL,
-                is_active BOOLEAN DEFAULT TRUE,
-                last_check TIMESTAMP
-            );
-        """)
-
-        cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS user_id INTEGER;")
-
-        cursor.execute("""
-            DO $$
-            BEGIN
-                ALTER TABLE monitors ADD CONSTRAINT fk_monitors_user
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
-            EXCEPTION WHEN duplicate_object THEN NULL;
-            END $$;
-        """)
-
-        cursor.execute("ALTER TABLE monitors DROP CONSTRAINT IF EXISTS monitors_url_key;")
-        cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS ssl_days_left INTEGER;")
-        cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS expected_keyword TEXT;")
-        cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS last_is_up BOOLEAN;")
-        cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS last_alert_at TIMESTAMPTZ;")
-        cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS ssl_alert_date DATE;")
-
-        cursor.execute("""
-            DO $$
-            BEGIN
-                ALTER TABLE monitors ADD CONSTRAINT uq_monitors_user_url UNIQUE (user_id, url);
-            EXCEPTION WHEN duplicate_object OR duplicate_table THEN NULL;
-            END $$;
-        """)
 
         conn.commit()
         cursor.close()
