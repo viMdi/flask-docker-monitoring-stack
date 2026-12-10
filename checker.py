@@ -10,6 +10,9 @@ from models import db_session
 from utils import is_safe_url, check_site_availability, check_ssl_expiry, check_keyword_in_response
 
 ALERT_REPEAT_SECONDS = 1800
+CLEANUP_INTERVAL_SECONDS = 86400  # раз в сутки
+CLEANUP_BATCH_SIZE = 5000  # строк за один delete
+CLEANUP_MAX_BATCHES = 20  # потолок: 100 000 строк за один проход
 HEARTBEAT_URL = os.getenv("HEARTBEAT_URL", "").strip()
 HEARTBEAT_TIMEOUT = (3, 5)
 
@@ -53,20 +56,33 @@ def send_alert(url, status_code, chat_id, custom_text=None):
 
 
 def cleanup_old_checks():
-    print("[CLEANUP] Starting old checks cleanup...")
+    total_deleted = 0
     try:
-        with db_session() as conn:
-            with conn.cursor() as cur:
-                cur.execute("DELETE FROM checks WHERE monitor_id IS NULL AND created_at < NOW() - INTERVAL '7 days';")
-                deleted_anon = cur.rowcount
-
-                cur.execute("DELETE FROM checks WHERE created_at < NOW() - INTERVAL '30 days';")
-                deleted_30d = cur.rowcount
-
-                print(f"[CLEANUP] Deleted {deleted_anon} anonymous checks (>7d).")
-                print(f"[CLEANUP] Deleted {deleted_30d} monitor checks (>30d).")
+        for _ in range(CLEANUP_MAX_BATCHES):
+            with db_session() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        DELETE FROM checks
+                        WHERE id IN (
+                            SELECT id FROM checks
+                            WHERE created_at < NOW() - INTERVAL '30 days'
+                               OR (monitor_id IS NULL AND created_at < NOW() - INTERVAL '7 days')
+                            LIMIT %s
+                        );
+                        """,
+                        (CLEANUP_BATCH_SIZE,),
+                    )
+                    deleted = cur.rowcount
+            total_deleted += deleted
+            if deleted < CLEANUP_BATCH_SIZE:
+                print(f"[CLEANUP] Done. Deleted {total_deleted} rows.")
+                return True
+        print(f"[CLEANUP] Batch limit reached, deleted {total_deleted}. Will continue next cycle.")
+        return False
     except Exception as e:
-        print(f"[CLEANUP ERROR] {e}")
+        print(f"[CLEANUP ERROR] {e} (deleted so far: {total_deleted})")
+        return False
 
 
 def check_all():
@@ -205,9 +221,7 @@ def check_all():
 if __name__ == "__main__":
     print("Background checker started...")
     print(f"[HEARTBEAT] {'enabled' if HEARTBEAT_URL else 'disabled (HEARTBEAT_URL is empty)'}")
-
-    last_cleanup_time = 0
-
+    last_cleanup = None
     while True:
         started = time.monotonic()
         cycle_ok = check_all()
@@ -216,9 +230,9 @@ if __name__ == "__main__":
         else:
             print("[HEARTBEAT] skipped: cycle failed")
 
-        if time.time() - last_cleanup_time > 86400:
-            cleanup_old_checks()
-            last_cleanup_time = time.time()
+        if last_cleanup is None or time.monotonic() - last_cleanup >= CLEANUP_INTERVAL_SECONDS:
+            if cleanup_old_checks():
+                last_cleanup = time.monotonic()
 
         elapsed = time.monotonic() - started
         time.sleep(max(5, 60 - elapsed))
