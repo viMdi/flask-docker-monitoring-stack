@@ -1,7 +1,8 @@
 import os
 
+import psycopg2
 import requests
-from flask import Blueprint, flash, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import login_required
 
 from extensions import limiter
@@ -97,3 +98,71 @@ def dtbase():
         return jsonify({"database": "connected"})
     except Exception:
         return jsonify({"database": "error"}), 500
+
+
+@public_bp.route("/s/<token>", methods=["GET"])
+@limiter.limit("30 per minute")
+def public_status(token):
+    try:
+        with db_session() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT id, url, is_active, last_is_up, ssl_days_left "
+                    "FROM monitors WHERE public_token = %s AND is_public = TRUE;",
+                    (token,),
+                )
+                monitor = cur.fetchone()
+                if monitor is None:
+                    abort(404)
+
+                monitor_id, url, is_active, last_is_up, ssl_days_left = monitor
+
+                cur.execute(
+                    """
+                    SELECT COUNT(*)                          AS total,
+                           COUNT(*) FILTER (WHERE is_up)     AS up_count,
+                           COUNT(*) FILTER (WHERE NOT is_up) AS down_count
+                    FROM checks
+                    WHERE monitor_id = %s
+                      AND created_at > NOW() - INTERVAL '24 hours';
+                    """,
+                    (monitor_id,),
+                )
+                total_24h, up_24h, down_24h = cur.fetchone()
+
+                cur.execute(
+                    """
+                    SELECT created_at, status_code, is_up, failure_reason
+                    FROM checks
+                    WHERE monitor_id = %s
+                    ORDER BY created_at DESC
+                    LIMIT 50;
+                    """,
+                    (monitor_id,),
+                )
+                checks = cur.fetchall()
+    except psycopg2.Error as e:
+        print(f"DB public_status error: {e}")
+        abort(500)
+
+    return jsonify(
+        {
+            "url": url,
+            "is_active": is_active,
+            "last_is_up": last_is_up,
+            "ssl_days_left": ssl_days_left,
+            "uptime_24h": round(up_24h * 100.0 / total_24h, 2) if total_24h else None,
+            "total_24h": total_24h,
+            "up_24h": up_24h,
+            "down_24h": down_24h,
+            "checks": [
+                {
+                    "created_at": c[0].isoformat(),
+                    "status_code": c[1],
+                    "is_up": c[2],
+                    "failure_reason": c[3],
+                }
+                for c in checks
+            ],
+        }
+    )
