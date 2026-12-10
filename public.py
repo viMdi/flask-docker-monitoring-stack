@@ -1,10 +1,12 @@
 import os
+
 import requests
-from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify
+from flask import Blueprint, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import login_required
-from models import db_session
-from utils import is_safe_url, check_site_availability
+
 from extensions import limiter
+from models import db_session
+from utils import check_site_availability, is_safe_url
 
 public_bp = Blueprint("public", __name__)
 
@@ -48,7 +50,7 @@ def index():
             status_code = None
             is_up = False
 
-            response, error_msg = check_site_availability(url, checked_ip)
+            response, _ = check_site_availability(url, checked_ip)
 
             if response is not None:
                 status_code = response.status_code
@@ -89,10 +91,9 @@ def index():
 @login_required
 def dtbase():
     try:
-        with db_session() as conn:
-            with conn.cursor() as cur:
-                cur.execute("SELECT 1;")
-                cur.fetchone()
+        with db_session() as conn, conn.cursor() as cur:
+            cur.execute("SELECT 1;")
+            cur.fetchone()
         return jsonify({"database": "connected"})
     except Exception:
         return jsonify({"database": "error"}), 500

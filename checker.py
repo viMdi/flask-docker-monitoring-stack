@@ -1,13 +1,18 @@
 import os
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from urllib.parse import urlparse
 
 import psycopg2
 import requests
 
 from models import db_session
-from utils import is_safe_url, check_site_availability, check_ssl_expiry, check_keyword_in_response
+from utils import (
+    check_keyword_in_response,
+    check_site_availability,
+    check_ssl_expiry,
+    is_safe_url,
+)
 
 ALERT_REPEAT_SECONDS = 1800
 CLEANUP_INTERVAL_SECONDS = 86400  # раз в сутки
@@ -145,7 +150,7 @@ def check_all():
                 else:
                     is_up = True
 
-                now = datetime.now(timezone.utc)
+                now = datetime.now(UTC)
                 alert_sent = False
 
                 if not is_up:

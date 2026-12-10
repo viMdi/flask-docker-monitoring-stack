@@ -13,7 +13,20 @@ permissions:
 
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install ruff
+        run: python -m pip install --upgrade pip ruff
+
+      - name: Lint
+        run: ruff check --output-format=github .
   build:
+    needs: lint
     runs-on: ubuntu-latest
 
     steps:

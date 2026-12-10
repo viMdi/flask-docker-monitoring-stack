@@ -3,7 +3,7 @@ import socket
 import ssl
 import time
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from urllib.parse import urlparse
 
 import requests
@@ -111,11 +111,23 @@ def check_site_availability(url, checked_ip):
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) UptimeGuard/1.0",
         "Host": netloc,
     }
-    with _pinned_dns(hostname, checked_ip):
-        with requests.Session() as session:
+    with _pinned_dns(hostname, checked_ip), requests.Session() as session:
+        try:
+            response = session.get(
+                f"https://{netloc}{path}{query}",
+                headers=headers,
+                timeout=(3, 5),
+                allow_redirects=False,
+                stream=True,
+            )
+            _read_limited_body(response)
+            return response, None
+        except requests.exceptions.SSLError as e:
+            return None, f"SSL Error: {e!s}"
+        except requests.exceptions.RequestException:
             try:
                 response = session.get(
-                    f"https://{netloc}{path}{query}",
+                    f"http://{netloc}{path}{query}",
                     headers=headers,
                     timeout=(3, 5),
                     allow_redirects=False,
@@ -123,21 +135,8 @@ def check_site_availability(url, checked_ip):
                 )
                 _read_limited_body(response)
                 return response, None
-            except requests.exceptions.SSLError as e:
-                return None, f"SSL Error: {str(e)}"
-            except requests.exceptions.RequestException:
-                try:
-                    response = session.get(
-                        f"http://{netloc}{path}{query}",
-                        headers=headers,
-                        timeout=(3, 5),
-                        allow_redirects=False,
-                        stream=True,
-                    )
-                    _read_limited_body(response)
-                    return response, None
-                except Exception as e:
-                    return None, str(e)
+            except Exception as e:
+                return None, str(e)
 
 
 def check_ssl_expiry(checked_ip, hostname, port=443):
@@ -147,11 +146,11 @@ def check_ssl_expiry(checked_ip, hostname, port=443):
             with context.wrap_socket(sock, server_hostname=hostname) as ssock:
                 cert = ssock.getpeercert()
                 expiry_str = cert["notAfter"]
-                expiry_date = datetime.strptime(expiry_str, "%b %d %H:%M:%S %Y %Z").replace(tzinfo=timezone.utc)
-                days_left = (expiry_date - datetime.now(timezone.utc)).days
+                expiry_date = datetime.strptime(expiry_str, "%b %d %H:%M:%S %Y %Z").replace(tzinfo=UTC)
+                days_left = (expiry_date - datetime.now(UTC)).days
                 return days_left, None
     except ssl.SSLCertVerificationError as e:
-        return None, f"Certificate invalid: {str(e)}"
+        return None, f"Certificate invalid: {e!s}"
     except Exception as e:
         return None, str(e)
 

@@ -1,10 +1,11 @@
-from flask import Blueprint, render_template, request, redirect, url_for, flash, session
-from flask_login import login_user, logout_user, current_user
-from werkzeug.security import generate_password_hash, check_password_hash
 from urllib.parse import urlparse
-import psycopg2
-from models import get_db_connection, db_session, User
 
+import psycopg2
+from flask import Blueprint, flash, redirect, render_template, request, session, url_for
+from flask_login import current_user, login_user, logout_user
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from models import User, db_session
 
 auth_bp = Blueprint("auth", __name__)
 
@@ -42,12 +43,11 @@ def register():
         password_hash = generate_password_hash(password)
 
         try:
-            with db_session() as conn:
-                with conn.cursor() as cur:
-                    cur.execute(
-                        "INSERT INTO users (username, password_hash) VALUES (%s, %s);",
-                        (username, password_hash),
-                    )
+            with db_session() as conn, conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO users (username, password_hash) VALUES (%s, %s);",
+                    (username, password_hash),
+                )
             flash("Регистрация успешна! Теперь войдите.", "success")
             return redirect(url_for("auth.login"))
 

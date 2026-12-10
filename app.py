@@ -1,15 +1,17 @@
 import os
 import time
+
 from dotenv import load_dotenv
 from flask import Flask, flash, redirect, url_for
 from flask_login import LoginManager, current_user
+from flask_wtf.csrf import CSRFError, CSRFProtect
 from werkzeug.middleware.proxy_fix import ProxyFix
-from flask_wtf.csrf import CSRFProtect, CSRFError
-from models import User, get_db_connection, db_session
+
 from auth import auth_bp
 from dashboard import dashboard_bp
-from public import public_bp
 from extensions import limiter
+from models import User, db_session, get_db_connection
+from public import public_bp
 
 load_dotenv()
 
@@ -176,7 +178,7 @@ def init_db():
         conn.close()
     except Exception as e:
         print(f"Database error: {e}")
-        raise e
+        raise
 
 
 for attempt in range(1, 11):

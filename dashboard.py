@@ -1,7 +1,8 @@
-from flask import Blueprint, render_template, request, redirect, url_for, flash
-from flask_login import login_required, current_user
 import psycopg2
-from models import get_db_connection, db_session, get_monitor_limit
+from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask_login import current_user, login_required
+
+from models import db_session, get_monitor_limit
 from utils import is_safe_url
 
 dashboard_bp = Blueprint("dashboard", __name__)
@@ -41,13 +42,12 @@ def add_monitor():
 
     if url and telegram_chat_id:
         try:
-            with db_session() as conn:
-                with conn.cursor() as cur:
-                    cur.execute(
-                        "SELECT COUNT(*) FROM monitors WHERE user_id = %s;",
-                        (current_user.id,),
-                    )
-                    current_count = cur.fetchone()[0]
+            with db_session() as conn, conn.cursor() as cur:
+                cur.execute(
+                    "SELECT COUNT(*) FROM monitors WHERE user_id = %s;",
+                    (current_user.id,),
+                )
+                current_count = cur.fetchone()[0]
         except Exception as e:
             print(f"DB count_monitors error: {e}")
             flash("Ошибка базы данных. Попробуйте позже.", "error")
@@ -144,12 +144,11 @@ def monitor_status(monitor_id):
 @login_required
 def delete_monitor(monitor_id):
     try:
-        with db_session() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    "DELETE FROM monitors WHERE id = %s and user_id = %s;",
-                    (monitor_id, current_user.id),
-                )
+        with db_session() as conn, conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM monitors WHERE id = %s and user_id = %s;",
+                (monitor_id, current_user.id),
+            )
         flash("Монитор удалён.", "success")
     except Exception as e:
         print(f"DB delete_monitor error: {e}")
