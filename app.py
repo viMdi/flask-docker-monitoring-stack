@@ -3,7 +3,7 @@ import secrets
 import time
 
 from dotenv import load_dotenv
-from flask import Flask, flash, redirect, url_for
+from flask import Flask, flash, redirect, render_template, url_for
 from flask_login import LoginManager, current_user
 from flask_wtf.csrf import CSRFError, CSRFProtect
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -40,6 +40,11 @@ def handle_csrf_error(e):
     if current_user.is_authenticated:
         return redirect(url_for("dashboard.index")), 400
     return redirect(url_for("public.index")), 400
+
+
+@app.errorhandler(404)
+def not_found(e):
+    return render_template("404.html"), 404
 
 
 @app.errorhandler(429)
