@@ -4,13 +4,17 @@ import ssl
 import time
 from contextlib import contextmanager
 from datetime import UTC, datetime
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import requests
 
 MAX_BODY_BYTES = 512_000
 MAX_BODY_SECONDS = 10
 ALLOWED_PORTS = {80, 443, 8080, 8443}
+
+MAX_REDIRECTS = 5
+REDIRECT_BUDGET_SECONDS = 15
+REDIRECT_STATUSES = {301, 302, 303, 307, 308}
 
 
 def is_safe_url(url):
@@ -95,48 +99,100 @@ def _read_limited_body(response):
     response._content_consumed = True
 
 
-def check_site_availability(url, checked_ip):
+def _drop_body(response):
+    """Тело промежуточного 3xx не нужно: закрываем соединение и обнуляем буфер."""
+    response.close()
+    response._content = b""
+    response._content_consumed = True
+
+
+def fetch_with_safe_redirects(url, checked_ip, max_redirects=MAX_REDIRECTS, budget_seconds=REDIRECT_BUDGET_SECONDS):
     if not url.startswith(("http://", "https://")):
         url = "http://" + url
-    parsed = urlparse(url)
-    hostname = parsed.hostname
-    try:
-        port = parsed.port
-    except ValueError:
-        return None, "Некорректный порт в адресе."
-    path = parsed.path or "/"
-    query = f"?{parsed.query}" if parsed.query else ""
-    netloc = hostname if port is None else f"{hostname}:{port}"
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) UptimeGuard/1.0",
-        "Host": netloc,
-    }
-    with _pinned_dns(hostname, checked_ip), requests.Session() as session:
-        try:
-            response = session.get(
-                f"https://{netloc}{path}{query}",
-                headers=headers,
-                timeout=(3, 5),
-                allow_redirects=False,
-                stream=True,
-            )
-            _read_limited_body(response)
-            return response, None
-        except requests.exceptions.SSLError as e:
-            return None, f"SSL Error: {e!s}"
-        except requests.exceptions.RequestException:
+
+    deadline = time.monotonic() + budget_seconds
+    visited = set()
+    history = []
+    current_url = url
+    current_ip = checked_ip
+    hop = 0
+
+    with requests.Session() as session:
+        while True:
+            parsed = urlparse(current_url)
+            hostname = parsed.hostname
+            if not hostname:
+                return None, "redirect_invalid", f"Нет хоста в URL: {current_url}"
             try:
-                response = session.get(
-                    f"http://{netloc}{path}{query}",
-                    headers=headers,
-                    timeout=(3, 5),
-                    allow_redirects=False,
-                    stream=True,
-                )
+                port = parsed.port
+            except ValueError:
+                return None, "redirect_invalid", f"Некорректный порт: {current_url}"
+
+            netloc = hostname if port is None else f"{hostname}:{port}"
+            path = parsed.path or "/"
+            query = f"?{parsed.query}" if parsed.query else ""
+            headers = {
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) UptimeGuard/1.0",
+                "Host": netloc,
+            }
+
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return None, "timeout/connection_error", f"Бюджет {budget_seconds}с исчерпан на хопе {hop}"
+            timeout = (min(3, remaining), min(5, remaining))
+
+            schemes = ("https", "http") if hop == 0 else (parsed.scheme,)
+
+            response = None
+            error_detail = None
+            with _pinned_dns(hostname, current_ip):
+                for scheme in schemes:
+                    try:
+                        response = session.get(
+                            f"{scheme}://{netloc}{path}{query}",
+                            headers=headers,
+                            timeout=timeout,
+                            allow_redirects=False,
+                            stream=True,
+                        )
+                        break
+                    except requests.exceptions.SSLError as e:
+                        error_detail = f"SSL Error: {e!s}"
+                        break
+                    except requests.exceptions.RequestException as e:
+                        error_detail = str(e)
+
+            if response is None:
+                return None, "timeout/connection_error", error_detail or "нет ответа"
+
+            visited.add(response.url)
+            status = response.status_code
+            location = response.headers.get("Location")
+
+            if status not in REDIRECT_STATUSES or not location:
                 _read_limited_body(response)
-                return response, None
-            except Exception as e:
-                return None, str(e)
+                response.history = history
+                return response, None, None
+
+            _drop_body(response)
+            history.append(response)
+
+            if hop >= max_redirects:
+                return None, "too_many_redirects", f"Лимит {max_redirects} редиректов, стоп на {response.url}"
+
+            next_url = urljoin(response.url, location)
+            if urlparse(next_url).scheme not in ("http", "https"):
+                return None, "redirect_invalid", f"Схема редиректа не http(s): {location}"
+            if next_url in visited:
+                return None, "redirect_loop", f"Петля: {next_url}"
+
+            safe, data = is_safe_url(next_url)
+            if not safe:
+                return None, "redirect_blocked", f"{next_url} -> {data}"
+
+            current_url = next_url
+            current_ip = data
+            hop += 1
 
 
 def check_ssl_expiry(checked_ip, hostname, port=443):

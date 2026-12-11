@@ -7,7 +7,7 @@ from flask_login import login_required
 
 from extensions import limiter
 from models import db_session
-from utils import check_site_availability, is_safe_url
+from utils import fetch_with_safe_redirects, is_safe_url
 
 public_bp = Blueprint("public", __name__)
 
@@ -50,16 +50,15 @@ def index():
             checked_ip = result_data
             status_code = None
             is_up = False
-
-            response, _ = check_site_availability(url, checked_ip)
-
+            response, failure_reason, _ = fetch_with_safe_redirects(url, checked_ip)
             if response is not None:
                 status_code = response.status_code
-                if status_code < 400:
+                if 200 <= status_code < 300:
                     is_up = True
                     result = f"Сайт {url} доступен (Код: {status_code})"
                     flash(result, "success")
                 else:
+                    failure_reason = f"http_{status_code}"
                     result = f"Сайт {url} вернул ошибку (Код: {status_code})"
                     send_telegram_alert(url, status_code)
                     flash(result, "error")
@@ -71,19 +70,13 @@ def index():
             try:
                 with db_session() as conn:
                     with conn.cursor() as cur:
-                        reason = (
-                            "timeout/connection_error"
-                            if response is None
-                            else (f"http_{status_code}" if status_code >= 400 else None)
-                        )
                         cur.execute(
                             "INSERT INTO checks (monitor_id, url, status_code, is_up, failure_reason, ip_address) VALUES (%s, %s, %s, %s, %s, %s)",
-                            (None, url, status_code, is_up, reason, user_ip),
+                            (None, url, status_code, is_up, failure_reason, user_ip),
                         )
             except Exception as e:
                 print(f"DB insert error: {e}")
-
-        return redirect(url_for("public.index"))
+            return redirect(url_for("public.index"))
 
     return render_template("index.html")
 

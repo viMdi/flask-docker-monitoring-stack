@@ -9,8 +9,8 @@ import requests
 from models import db_session
 from utils import (
     check_keyword_in_response,
-    check_site_availability,
     check_ssl_expiry,
+    fetch_with_safe_redirects,
     is_safe_url,
 )
 
@@ -125,30 +125,27 @@ def check_all():
                     print(f"[BLOCKED] {url} - {result_data}")
                     continue
                 checked_ip = result_data
-
-                response, error_msg = check_site_availability(url, checked_ip)
+                response, failure_reason, detail = fetch_with_safe_redirects(url, checked_ip)
                 status_code = response.status_code if response is not None else None
                 is_up = False
                 failure_text = None
-                failure_reason = None
-
+                hops = len(response.history) if response is not None else 0
                 if response is None:
-                    failure_text = f"🚨 {url} недоступен: {error_msg}"
-                    failure_reason = "timeout/connection_error"
+                    failure_text = f"🔥 {url} недоступен: {detail or failure_reason}"
                 elif status_code >= 400:
-                    failure_text = f"🚨 {url} вернул HTTP {status_code}"
+                    failure_text = f"🔥 {url} вернул HTTP {status_code} (hops={hops})"
                     failure_reason = f"http_{status_code}"
-                elif (
-                    expected_keyword
-                    and 200 <= status_code < 300
-                    and not check_keyword_in_response(response, expected_keyword)
-                ):
-                    failure_text = (
-                        f"⚠️ {url} доступен ({status_code}), но ключевое слово '{expected_keyword}' не найдено!"
-                    )
-                    failure_reason = "keyword_missing"
+                elif 200 <= status_code < 300:
+                    if expected_keyword and not check_keyword_in_response(response, expected_keyword):
+                        failure_text = (
+                            f"⚠️  {url} доступен ({status_code}), но ключевое слово '{expected_keyword}' не найдено!"
+                        )
+                        failure_reason = "keyword_missing"
+                    else:
+                        is_up = True
                 else:
-                    is_up = True
+                    failure_text = f"🔥 {url} вернул HTTP {status_code} без финального ответа (hops={hops})"
+                    failure_reason = f"http_{status_code}_no_location"
 
                 now = datetime.now(UTC)
                 alert_sent = False
