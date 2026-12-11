@@ -18,7 +18,7 @@ def index():
         with db_session() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT id, url, telegram_chat_id, is_active, last_check, ssl_days_left, expected_keyword FROM monitors WHERE user_id = %s ORDER BY id DESC",
+                    "SELECT id, url, telegram_chat_id, is_active, last_check, ssl_days_left, expected_keyword, is_public, public_token FROM monitors WHERE user_id = %s ORDER BY id DESC",
                     (current_user.id,),
                 )
                 monitors = cur.fetchall()
@@ -159,4 +159,31 @@ def delete_monitor(monitor_id):
         print(f"DB delete_monitor error: {e}")
         flash("Ошибка при удалении.", "error")
 
+    return redirect(url_for("dashboard.index"))
+
+
+@dashboard_bp.route("/monitor/<int:monitor_id>/publish", methods=["POST"])
+@login_required
+def toggle_publish(monitor_id):
+    publish = request.form.get("publish") == "1"
+    changed = 0
+    try:
+        with db_session() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE monitors SET is_public = %s WHERE id = %s AND user_id = %s;",
+                    (publish, monitor_id, current_user.id),
+                )
+                changed = cur.rowcount
+    except Exception as e:
+        print(f"DB toggle_publish error: {e}")
+        flash("Ошибка базы данных.", "error")
+        return redirect(url_for("dashboard.index"))
+
+    if changed == 0:
+        flash("Монитор не найден или не принадлежит вам.", "error")
+    elif publish:
+        flash("Страница опубликована. Ссылка — в колонке «Публикация».", "success")
+    else:
+        flash("Публикация отключена. Прежняя ссылка больше не работает.", "success")
     return redirect(url_for("dashboard.index"))
