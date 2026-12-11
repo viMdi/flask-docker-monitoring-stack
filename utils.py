@@ -106,6 +106,49 @@ def _drop_body(response):
     response._content_consumed = True
 
 
+def classify_request_exception(exc: BaseException) -> tuple[str, str]:
+    chain: list[BaseException] = []
+    seen: set[int] = set()
+    cur: BaseException | None = exc
+    for _ in range(8):
+        if cur is None or id(cur) in seen:
+            break
+        seen.add(id(cur))
+        chain.append(cur)
+        nxt = getattr(cur, "reason", None)
+        if not isinstance(nxt, BaseException):
+            nxt = next(
+                (a for a in getattr(cur, "args", ()) if isinstance(a, BaseException)),
+                None,
+            )
+        cur = nxt
+
+    for node in reversed(chain):
+        if isinstance(node, ssl.SSLCertVerificationError):
+            msg = getattr(node, "verify_message", str(node))
+            return "ssl_error", f"certificate invalid: {msg}"
+        if type(node).__name__ == "NameResolutionError":
+            return "dns_error", "domain not found"
+        if type(node).__name__ == "NewConnectionError":
+            tail = str(node).rsplit(":", 1)[-1].strip()
+            return "connection_refused", tail or "connection refused"
+        if type(node).__name__ == "ConnectTimeoutError":
+            return "connect_timeout", "connect timeout"
+
+    if isinstance(exc, requests.exceptions.SSLError):
+        return "ssl_error", str(exc)[:300]
+    if isinstance(exc, requests.exceptions.ConnectTimeout):
+        return "connect_timeout", "connect timeout"
+    if isinstance(exc, requests.exceptions.ReadTimeout):
+        return "read_timeout", "read timeout"
+    if isinstance(exc, requests.exceptions.ConnectionError):
+        return "connection_error", str(exc)[:300]
+    if isinstance(exc, requests.exceptions.RequestException):
+        return "connection_error", str(exc)[:300]
+
+    return "unknown_error", str(exc)[:300]
+
+
 def fetch_with_safe_redirects(url, checked_ip, max_redirects=MAX_REDIRECTS, budget_seconds=REDIRECT_BUDGET_SECONDS):
     if not url.startswith(("http://", "https://")):
         url = "http://" + url
@@ -144,6 +187,7 @@ def fetch_with_safe_redirects(url, checked_ip, max_redirects=MAX_REDIRECTS, budg
             schemes = ("https", "http") if hop == 0 else (parsed.scheme,)
 
             response = None
+            error_reason = None
             error_detail = None
             with _pinned_dns(hostname, current_ip):
                 for scheme in schemes:
@@ -156,14 +200,11 @@ def fetch_with_safe_redirects(url, checked_ip, max_redirects=MAX_REDIRECTS, budg
                             stream=True,
                         )
                         break
-                    except requests.exceptions.SSLError as e:
-                        error_detail = f"SSL Error: {e!s}"
-                        break
                     except requests.exceptions.RequestException as e:
-                        error_detail = str(e)
+                        error_reason, error_detail = classify_request_exception(e)
 
             if response is None:
-                return None, "timeout/connection_error", error_detail or "нет ответа"
+                return None, error_reason or "connection_error", error_detail or "нет ответа"
 
             visited.add(response.url)
             status = response.status_code
