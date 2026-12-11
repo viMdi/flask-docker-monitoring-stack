@@ -45,3 +45,10 @@ PLAN_LIMITS = {
 
 def get_monitor_limit(plan: str):
     return PLAN_LIMITS.get(plan, PLAN_LIMITS["free"])
+
+
+PUBLIC_STATUS_PLANS = frozenset({"business"})
+
+
+def can_publish_status_page(plan: str) -> bool:
+    return plan in PUBLIC_STATUS_PLANS

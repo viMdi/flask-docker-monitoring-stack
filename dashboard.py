@@ -4,7 +4,7 @@ import psycopg2
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
-from models import db_session, get_monitor_limit
+from models import can_publish_status_page, db_session, get_monitor_limit
 from utils import is_safe_url
 
 dashboard_bp = Blueprint("dashboard", __name__)
@@ -25,7 +25,11 @@ def index():
     except Exception as e:
         print(f"DB dashboard select error: {e}")
 
-    return render_template("dashboard.html", monitors=monitors)
+    return render_template(
+        "dashboard.html",
+        monitors=monitors,
+        can_publish=can_publish_status_page(current_user.plan),
+    )
 
 
 @dashboard_bp.route("/add_monitor", methods=["POST"])
@@ -166,6 +170,9 @@ def delete_monitor(monitor_id):
 @login_required
 def toggle_publish(monitor_id):
     publish = request.form.get("publish") == "1"
+    if publish and not can_publish_status_page(current_user.plan):
+        flash("Публичные статус-страницы доступны на тарифе Business.", "error")
+        return redirect(url_for("dashboard.index"))
     changed = 0
     try:
         with db_session() as conn:
