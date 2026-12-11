@@ -164,24 +164,21 @@
                                 </td>
                                 <td>{{ monitor[6] if monitor[6] else '—' }}</td>
                                 <td style="white-space: nowrap;">
-
-                                {% if can_publish or monitor[7] %}
-                                <form action="{{ url_for('dashboard.toggle_publish', monitor_id=monitor[0]) }}" method="POST" style="display:inline;">
-                                </form>
-                                {% else %}
-                                <span class="plan-badge plan-business" title="Публичные статус-страницы доступны на тарифе Business">🔒 Business</span>
-                                {% endif %}
-
-                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                <input type="hidden" name="publish" value="{{ '0' if monitor[7] else '1' }}">
-                                <button type="submit" class="btn-delete" title="{{ 'Скрыть страницу' if monitor[7] else 'Опубликовать страницу' }}">
-                                {{ '🌐 Скрыть' if monitor[7] else '🌐 Открыть' }}
-                                </button>
-                                </form>
-                                {% if monitor[7] %}
-                                <a href="{{ url_for('public.public_status', token=monitor[8]) }}" target="_blank" rel="noopener"
-                                class="btn-delete" style="display:inline-block; margin-left:6px;" title="Открыть публичную страницу">🔗</a>
-                                {% endif %}
+                                    {% if can_publish or monitor[7] %}
+                                        <form action="{{ url_for('dashboard.toggle_publish', monitor_id=monitor[0]) }}" method="POST" style="display:inline;">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                            <input type="hidden" name="publish" value="{{ '0' if monitor[7] else '1' }}">
+                                            <button type="submit" class="btn-delete" title="{{ 'Скрыть страницу' if monitor[7] else 'Опубликовать страницу' }}">
+                                                {{ '🌐 Скрыть' if monitor[7] else '🌐 Открыть' }}
+                                            </button>
+                                        </form>
+                                    {% else %}
+                                        <span class="plan-badge plan-business" title="Публичные статус-страницы доступны на тарифе Business">🔒 Business</span>
+                                    {% endif %}
+                                    {% if monitor[7] %}
+                                        <a href="{{ url_for('public.public_status', token=monitor[8]) }}" target="_blank" rel="noopener"
+                                           class="btn-delete" style="display:inline-block; margin-left:6px;" title="Открыть публичную страницу">🔗</a>
+                                    {% endif %}
                                 </td>
                                 <td style="white-space: nowrap;">
                                     <a href="{{ url_for('dashboard.monitor_status', monitor_id=monitor[0]) }}"
