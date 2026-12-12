@@ -53,7 +53,10 @@ def index():
             response, failure_reason, _ = fetch_with_safe_redirects(url, checked_ip)
             if response is not None:
                 status_code = response.status_code
-                if 200 <= status_code < 300:
+                if failure_reason == "https_downgrade":
+                    result = f"HTTPS недоступен: {url} перенаправляет на {response.url} (незащищённый HTTP)."
+                    flash(result, "error")
+                elif 200 <= status_code < 300:
                     is_up = True
                     result = f"Сайт {url} доступен (Код: {status_code})"
                     flash(result, "success")
