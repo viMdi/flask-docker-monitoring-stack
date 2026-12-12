@@ -1,7 +1,4 @@
-import os
-
 import psycopg2
-import requests
 from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import login_required
 
@@ -10,22 +7,6 @@ from models import db_session
 from utils import fetch_with_safe_redirects, is_safe_url
 
 public_bp = Blueprint("public", __name__)
-
-
-def send_telegram_alert(url, status_code):
-    token = os.getenv("TG_BOT_TOKEN")
-    chat_id = os.getenv("TG_CHAT_ID")
-
-    if not token or not chat_id:
-        return
-
-    api_url = f"https://api.telegram.org/bot{token}/sendMessage"
-    text = f"🚨 {url} is down! HTTP status: {status_code or 'No response'}"
-
-    try:
-        requests.post(api_url, json={"chat_id": chat_id, "text": text}, timeout=5)
-    except Exception as e:
-        print(f"Telegram error: {e}")
 
 
 @public_bp.route("/", methods=["GET", "POST"])
@@ -63,11 +44,9 @@ def index():
                 else:
                     failure_reason = f"http_{status_code}"
                     result = f"Сайт {url} вернул ошибку (Код: {status_code})"
-                    send_telegram_alert(url, status_code)
                     flash(result, "error")
             else:
                 result = f"Ошибка: сайт {url} недоступен или не отвечает."
-                send_telegram_alert(url, None)
                 flash(result, "error")
 
             try:
