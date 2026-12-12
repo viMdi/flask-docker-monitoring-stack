@@ -133,7 +133,7 @@ footer { border-top: 1px solid var(--border); padding: 40px 0; text-align: cente
 
   <div class="hero-content">
     <h1>Узнайте о сбое<br>раньше <span>клиентов</span></h1>
-    <p>Мониторинг доступности сайтов и SSL-сертификатов для бизнеса. Получайте мгновенные алерты в Telegram.</p>
+    <p>Мониторинг доступности сайтов и SSL-сертификатов для бизнеса. Проверки каждые 1–5 минут, алерты в Telegram.</p>
 
     <form action="{{ url_for('public.index') }}" method="POST" class="search-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -162,9 +162,9 @@ footer { border-top: 1px solid var(--border); padding: 40px 0; text-align: cente
 
 <div class="container">
   <section class="features" id="features">
-    <div class="card"><div class="card-icon">⚡</div><h3>Мгновенные алерты</h3><p>Получайте уведомления в Telegram, когда ваш сайт падает. Никаких задержек.</p></div>
+    <div class="card"><div class="card-icon">⚡</div><h3>Алерты в Telegram</h3><p>Сообщаем о падении и восстановлении сайта. Проверки каждые 1–5 минут в зависимости от тарифа.</p></div>
     <div class="card"><div class="card-icon">🔒</div><h3>Контроль SSL</h3><p>Мы предупредим вас за 10 дней до истечения сертификата.</p></div>
-    <div class="card"><div class="card-icon">📊</div><h3>История проверок</h3><p>Смотрите графики падений и время ответа сервера за последние 30 дней.</p></div>
+    <div class="card"><div class="card-icon">📊</div><h3>История проверок</h3><p>Храним результаты проверок за 30 дней: когда сайт падал, код ответа и причина сбоя.</p></div>
   </section>
 </div>
 
@@ -179,10 +179,10 @@ footer { border-top: 1px solid var(--border); padding: 40px 0; text-align: cente
         <div class="faq-cat-btn"><div class="faq-cat-icon">🎧</div><div><h4>Поддержка</h4><p>Как связаться с нами.</p></div></div>
       </div>
       <div class="faq-list">
-        <details open><summary>Как работает мониторинг?</summary><div class="faq-answer">Наша система отправляет HTTP-запросы на ваш сайт с заданным интервалом. Если код ответа не 200, мы фиксируем сбой и отправляем вам уведомление в Telegram.</div></details>
-        <details><summary>Куда приходят алерты?</summary><div class="faq-answer">На тарифе Pro и Business мы отправляем уведомления в Telegram. На бесплатном тарифе — на email.</div></details>
+        <details open><summary>Как работает мониторинг?</summary><div class="faq-answer">Система отправляет HTTP-запросы на ваш сайт с заданным интервалом: раз в 5 минут на Free, раз в минуту на Pro и Business. Если сайт не отвечает, возвращает ошибку 4xx/5xx или не проходит проверку ключевого слова — фиксируем сбой и отправляем алерт в Telegram.</div></details>
+        <details><summary>Куда приходят алерты?</summary><div class="faq-answer">В Telegram — на всех тарифах, включая бесплатный. При добавлении сайта укажите chat ID, куда слать уведомления.</div></details>
         <details><summary>Что такое проверка SSL?</summary><div class="faq-answer">Мы проверяем срок действия SSL-сертификата вашего сайта и предупреждаем вас за 10 дней до его истечения, чтобы ваш сайт не стал "Небезопасным".</div></details>
-        <details><summary>Можно ли отслеживать API?</summary><div class="faq-answer">Да, на тарифе Business мы проверяем не только доступность сайта, но и то, возвращает ли ваш API нужный код ответа (например, 200 OK) и корректный JSON.</div></details>
+        <details><summary>Можно ли отслеживать API?</summary><div class="faq-answer">Да: добавьте URL API-эндпоинта — мы проверяем, что он отвечает успешным HTTP-кодом. Можно задать ключевое слово в ответе: если оно пропадёт, это тоже сбой. Валидации структуры JSON пока нет.</div></details>
       </div>
     </div>
   </div>
@@ -193,9 +193,9 @@ footer { border-top: 1px solid var(--border); padding: 40px 0; text-align: cente
     <h2 class="section-title">Тарифы</h2>
     <p class="section-sub">Простые и прозрачные цены без скрытых платежей.</p>
     <div class="pricing">
-      <div class="price-card"><div class="price-plan">Free</div><div class="price-amount">0 <span>₽/мес</span></div><ul class="price-features"><li>1 сайт</li><li>Проверка раз в 5 минут</li><li>Email-уведомления</li></ul><button class="price-btn">Начать</button></div>
-      <div class="price-card featured"><div class="price-plan">Pro</div><div class="price-amount">990 <span>₽/мес</span></div><ul class="price-features"><li>10 сайтов</li><li>Проверка раз в минуту</li><li>Алерты в Telegram</li><li>История за 30 дней</li></ul><button class="price-btn primary">Подключить</button></div>
-      <div class="price-card"><div class="price-plan">Business</div><div class="price-amount">2 990 <span>₽/мес</span></div><ul class="price-features"><li>Безлимит сайтов</li><li>Публичная статус-страница</li><li>Проверка API и SSL</li><li>Приоритетная поддержка</li></ul><button class="price-btn">Связаться</button></div>
+      <div class="price-card"><div class="price-plan">Free</div><div class="price-amount">0 <span>₽/мес</span></div><ul class="price-features"><li>1 сайт</li><li>Проверка раз в 5 минут</li><li>Алерты в Telegram</li><li>Контроль SSL</li></ul><a href="{{ url_for('auth.register') }}" class="price-btn" style="display:block; text-align:center; text-decoration:none;">Начать</a></div>
+      <div class="price-card featured"><div class="price-plan">Pro</div><div class="price-amount">990 <span>₽/мес</span></div><ul class="price-features"><li>10 сайтов</li><li>Проверка раз в минуту</li><li>Алерты в Telegram</li><li>История за 30 дней</li></ul><a href="{{ url_for('auth.register') }}" class="price-btn primary" style="display:block; text-align:center; text-decoration:none;">Начать</a></div>
+      <div class="price-card"><div class="price-plan">Business</div><div class="price-amount">2 990 <span>₽/мес</span></div><ul class="price-features"><li>Безлимит сайтов</li><li>Публичная статус-страница</li><li>Контроль SSL и ключевого слова</li><li>Приоритетная поддержка</li></ul><a href="{{ url_for('auth.register') }}" class="price-btn" style="display:block; text-align:center; text-decoration:none;">Начать</a></div>
     </div>
   </div>
 </div>
