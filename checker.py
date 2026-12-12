@@ -130,7 +130,10 @@ def check_all():
                 is_up = False
                 failure_text = None
                 hops = len(response.history) if response is not None else 0
-                if response is None:
+
+                if failure_reason == "https_downgrade":
+                    failure_text = f"🔥 {url} редиректит HTTPS→HTTP (plaintext): {detail}"
+                elif response is None:
                     failure_text = f"🔥 {url} недоступен: {detail or failure_reason}"
                 elif status_code >= 400:
                     failure_text = f"🔥 {url} вернул HTTP {status_code} (hops={hops})"

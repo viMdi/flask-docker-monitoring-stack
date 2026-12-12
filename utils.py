@@ -213,6 +213,10 @@ def fetch_with_safe_redirects(url, checked_ip, max_redirects=MAX_REDIRECTS, budg
             if status not in REDIRECT_STATUSES or not location:
                 _read_limited_body(response)
                 response.history = history
+                original_scheme = urlparse(url).scheme
+                final_scheme = urlparse(response.url).scheme
+                if original_scheme == "https" and final_scheme == "http":
+                    return response, "https_downgrade", f"Redirected to plaintext: {response.url}"
                 return response, None, None
 
             _drop_body(response)
