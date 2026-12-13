@@ -116,6 +116,8 @@ def init_db():
         cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS last_is_up BOOLEAN;")
         cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS last_alert_at TIMESTAMPTZ;")
         cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS ssl_alert_date DATE;")
+        cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS down_streak INTEGER NOT NULL DEFAULT 0;")
+        cursor.execute("ALTER TABLE monitors ADD COLUMN IF NOT EXISTS up_streak INTEGER NOT NULL DEFAULT 0;")
 
         cursor.execute("""
             DO $$

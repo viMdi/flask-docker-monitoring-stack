@@ -15,6 +15,7 @@ from utils import (
 )
 
 ALERT_REPEAT_SECONDS = 1800
+FLAP_CONFIRM_THRESHOLD = 2
 CLEANUP_INTERVAL_SECONDS = 86400  # раз в сутки
 CLEANUP_BATCH_SIZE = 5000  # строк за один delete
 CLEANUP_MAX_BATCHES = 20  # потолок: 100 000 строк за один проход
@@ -91,6 +92,32 @@ def cleanup_old_checks():
         return False
 
 
+def evaluate_state_machine(prev_confirmed, is_up, down_streak, up_streak, last_alert_at, now):
+    if is_up:
+        new_down, new_up = 0, up_streak + 1
+    else:
+        new_down, new_up = down_streak + 1, 0
+
+    alert_kind = None
+    confirmed = prev_confirmed
+    if not is_up and new_down >= FLAP_CONFIRM_THRESHOLD and prev_confirmed is not False:
+        alert_kind = "down"
+        confirmed = False
+    elif is_up and new_up >= FLAP_CONFIRM_THRESHOLD and prev_confirmed is False:
+        alert_kind = "recovery"
+        confirmed = True
+    elif is_up and new_up >= FLAP_CONFIRM_THRESHOLD and prev_confirmed is None:
+        confirmed = True
+    elif (
+        not is_up
+        and prev_confirmed is False
+        and last_alert_at is not None
+        and (now - last_alert_at).total_seconds() >= ALERT_REPEAT_SECONDS
+    ):
+        alert_kind = "repeat_down"
+    return alert_kind, confirmed, new_down, new_up
+
+
 def check_all():
     conn = None
     cursor = None
@@ -100,7 +127,8 @@ def check_all():
         cursor.execute(
             """
             SELECT m.id, m.url, m.telegram_chat_id, m.expected_keyword,
-                   m.last_is_up, m.last_alert_at, m.ssl_alert_date
+                   m.last_is_up, m.last_alert_at, m.ssl_alert_date,
+                   m.down_streak, m.up_streak
             FROM monitors m
             JOIN users u ON m.user_id = u.id
             WHERE m.is_active = TRUE
@@ -118,7 +146,17 @@ def check_all():
         )
         monitors = cursor.fetchall()
 
-        for monitor_id, url, chat_id, expected_keyword, prev_up, last_alert_at, ssl_alert_date in monitors:
+        for (
+            monitor_id,
+            url,
+            chat_id,
+            expected_keyword,
+            prev_up,
+            last_alert_at,
+            ssl_alert_date,
+            down_streak,
+            up_streak,
+        ) in monitors:
             try:
                 is_safe, result_data = is_safe_url(url)
                 if not is_safe:
@@ -151,23 +189,21 @@ def check_all():
                     failure_reason = f"http_{status_code}_no_location"
 
                 now = datetime.now(UTC)
+                alert_kind, confirmed, new_down, new_up = evaluate_state_machine(
+                    prev_up, is_up, down_streak, up_streak, last_alert_at, now
+                )
                 alert_sent = False
-
-                if not is_up:
-                    if prev_up is not False or last_alert_at is None:
-                        need_alert = True
-                    else:
-                        need_alert = (now - last_alert_at).total_seconds() >= ALERT_REPEAT_SECONDS
-                    if need_alert:
-                        send_alert(url, status_code, chat_id, custom_text=failure_text)
-                        alert_sent = True
-                    print(f"[DOWN] {url} (Status: {status_code}, alert_sent={alert_sent})")
-                else:
-                    if prev_up is False:
-                        send_alert(
-                            url, status_code, chat_id, custom_text=f"✅ {url} снова работает (HTTP {status_code})."
-                        )
+                if alert_kind in ("down", "repeat_down"):
+                    send_alert(url, status_code, chat_id, custom_text=failure_text)
+                    alert_sent = True
+                    print(f"[DOWN] {url} (Status: {status_code}, alert={alert_kind})")
+                elif alert_kind == "recovery":
+                    send_alert(url, status_code, chat_id, custom_text=f"✅ {url} снова работает (HTTP {status_code}).")
+                    print(f"[OK] {url} (Status: {status_code}, alert=recovery)")
+                elif is_up:
                     print(f"[OK] {url} (Status: {status_code})")
+                else:
+                    print(f"[DOWN] {url} (Status: {status_code}, alert=suppressed)")
 
                 cursor.execute(
                     "INSERT INTO checks (monitor_id, url, status_code, is_up, failure_reason) VALUES (%s, %s, %s, %s, %s);",
@@ -175,9 +211,10 @@ def check_all():
                 )
                 cursor.execute(
                     "UPDATE monitors SET last_check = NOW(), last_is_up = %s, "
-                    "last_alert_at = CASE WHEN %s THEN NOW() ELSE last_alert_at END "
+                    "last_alert_at = CASE WHEN %s THEN NOW() ELSE last_alert_at END, "
+                    "down_streak = %s, up_streak = %s "
                     "WHERE id = %s;",
-                    (is_up, alert_sent, monitor_id),
+                    (confirmed, alert_sent, new_down, new_up, monitor_id),
                 )
                 conn.commit()
 
