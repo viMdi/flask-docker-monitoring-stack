@@ -3,6 +3,7 @@ set -euo pipefail
 
 BACKUP_DIR="$HOME/backups"
 PROJECT_DIR="$HOME/projects/flask-docker-monitoring-stack"
+OFFSITE_REMOTE="yandex-s3:silentping-backups-202/backups/"
 FILENAME="silentping-$(date +%F-%H%M%S).sql.gz"
 
 cd "$PROJECT_DIR"
@@ -22,3 +23,6 @@ echo "OK: backup created, size=$SIZE bytes, path=$BACKUP_DIR/$FILENAME"
 
 find "$BACKUP_DIR" -name 'silentping-*.sql.gz' -mtime +7 -delete
 echo "OK: rotation done (deleted files older than 7 days)"
+
+rclone copy "$BACKUP_DIR/" "$OFFSITE_REMOTE" --include "silentping-*.sql.gz"
+echo "OK: offsite upload done -> $OFFSITE_REMOTE"
