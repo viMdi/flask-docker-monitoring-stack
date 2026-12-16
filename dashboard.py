@@ -1,3 +1,4 @@
+import re
 import secrets
 
 import psycopg2
@@ -14,6 +15,8 @@ dashboard_bp = Blueprint("dashboard", __name__)
 @login_required
 def index():
     monitors = []
+    email = None
+    email_verified_at = None
     try:
         with db_session() as conn:
             with conn.cursor() as cur:
@@ -22,6 +25,13 @@ def index():
                     (current_user.id,),
                 )
                 monitors = cur.fetchall()
+                cur.execute(
+                    "SELECT email, email_verified_at FROM users WHERE id = %s",
+                    (current_user.id,),
+                )
+                row = cur.fetchone()
+                if row:
+                    email, email_verified_at = row
     except Exception as e:
         print(f"DB dashboard select error: {e}")
 
@@ -29,6 +39,8 @@ def index():
         "dashboard.html",
         monitors=monitors,
         can_publish=can_publish_status_page(current_user.plan),
+        email=email,
+        email_verified_at=email_verified_at,
     )
 
 
@@ -193,4 +205,51 @@ def toggle_publish(monitor_id):
         flash("Страница опубликована. Ссылка — в колонке «Публикация».", "success")
     else:
         flash("Публикация отключена. Прежняя ссылка больше не работает.", "success")
+    return redirect(url_for("dashboard.index"))
+
+
+@dashboard_bp.route("/save_email", methods=["POST"])
+@login_required
+def save_email():
+    raw = (request.form.get("email") or "").strip().lower()
+
+    if len(raw) > 254:
+        flash("Адрес слишком длинный.", "error")
+        return redirect(url_for("dashboard.index"))
+
+    if raw and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]{2,}", raw):
+        flash("Похоже, в адресе опечатка. Проверьте написание.", "error")
+        return redirect(url_for("dashboard.index"))
+
+    unchanged = False
+    try:
+        with db_session() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT email FROM users WHERE id = %s", (current_user.id,))
+                row = cur.fetchone()
+                current = row[0] if row else None
+
+                if (current or "") == raw:
+                    unchanged = True
+                else:
+                    cur.execute(
+                        "UPDATE users SET email = %s, email_verified_at = NULL, "
+                        "email_verify_token_hash = NULL, email_verify_expires_at = NULL "
+                        "WHERE id = %s",
+                        (raw or None, current_user.id),
+                    )
+    except psycopg2.IntegrityError:
+        flash("Этот адрес уже привязан к другому аккаунту.", "error")
+        return redirect(url_for("dashboard.index"))
+    except Exception as e:
+        print(f"DB save_email error: {e}")
+        flash("Ошибка базы данных.", "error")
+        return redirect(url_for("dashboard.index"))
+
+    if unchanged:
+        flash("Адрес не изменился.", "success")
+    elif raw:
+        flash("Адрес сохранён. Отправка писем пока не включена.", "success")
+    else:
+        flash("Адрес удалён. Уведомления идут только в Telegram.", "success")
     return redirect(url_for("dashboard.index"))

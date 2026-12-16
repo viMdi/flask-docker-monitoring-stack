@@ -109,6 +109,30 @@
         {% endwith %}
 
         <div class="card">
+            <h3>Email для уведомлений</h3>
+            <p style="color: var(--text-muted); font-size: 14px; margin-bottom: 20px;">
+                {% if email %}
+                    Текущий адрес: <strong>{{ email }}</strong>
+                    {% if email_verified_at %}
+                        <span class="plan-badge plan-business">подтверждён</span>
+                    {% else %}
+                        <span class="plan-badge plan-free">не подтверждён</span>
+                    {% endif %}
+                {% else %}
+                    Адрес не указан. Уведомления идут только в Telegram.
+                {% endif %}
+            </p>
+            <form action="{{ url_for('dashboard.save_email') }}" method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="email" name="email" placeholder="you@example.com" autocomplete="email" value="{{ email or '' }}">
+                <button type="submit" class="btn-submit">Сохранить</button>
+            </form>
+            <p style="color: var(--text-muted); font-size: 13px; margin-top: 12px;">
+                Пустое поле + «Сохранить» — удалить адрес. Отправка писем пока не включена.
+            </p>
+        </div>
+
+        <div class="card">
             <h3>Добавить сайт на мониторинг</h3>
             <p style="color: var(--text-muted); font-size: 14px; margin-bottom: 20px;">Введите URL и ваш Telegram ID (узнать можно у бота @userinfobot).</p>
             <form action="{{ url_for('dashboard.add_monitor') }}" method="post">

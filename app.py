@@ -92,6 +92,12 @@ def init_db():
         """)
         cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS plan VARCHAR(16) NOT NULL DEFAULT 'free';")
 
+        cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS email VARCHAR(254);")
+        cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ;")
+        cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verify_token_hash VARCHAR(64);")
+        cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verify_expires_at TIMESTAMPTZ;")
+        cursor.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_users_email_lower ON users (lower(email));")
+
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS monitors (
                 id SERIAL PRIMARY KEY,
@@ -199,6 +205,26 @@ def init_db():
 
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_checks_monitor_created ON checks (monitor_id, created_at DESC);")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_checks_created ON checks (created_at);")
+
+        cursor.execute("ALTER TABLE monitors ALTER COLUMN telegram_chat_id DROP NOT NULL;")
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS notification_log (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                monitor_id INTEGER REFERENCES monitors(id) ON DELETE CASCADE,
+                channel VARCHAR(16) NOT NULL,
+                kind VARCHAR(24) NOT NULL,
+                status VARCHAR(16) NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+        """)
+        cursor.execute(
+            "CREATE INDEX IF NOT EXISTS idx_notification_log_channel_created ON notification_log (channel, created_at);"
+        )
+        cursor.execute(
+            "CREATE INDEX IF NOT EXISTS idx_notification_log_user_created "
+            "ON notification_log (user_id, channel, created_at);"
+        )
 
         conn.commit()
         cursor.close()
