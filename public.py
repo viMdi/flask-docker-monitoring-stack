@@ -3,7 +3,7 @@ from flask import Blueprint, abort, flash, jsonify, redirect, render_template, r
 from flask_login import login_required
 
 from extensions import limiter
-from models import db_session
+from models import db_session, get_uptime
 from utils import fetch_with_safe_redirects, is_safe_url
 
 public_bp = Blueprint("public", __name__)
@@ -104,6 +104,7 @@ def public_status(token):
                     (monitor_id,),
                 )
                 total_24h, up_24h, down_24h = cur.fetchone()
+                uptime_24h = get_uptime(cur, monitor_id, hours=24)
 
                 cur.execute(
                     """
@@ -126,7 +127,7 @@ def public_status(token):
         is_active=is_active,
         last_is_up=last_is_up,
         ssl_days_left=ssl_days_left,
-        uptime_24h=round(up_24h * 100.0 / total_24h, 2) if total_24h else None,
+        uptime_24h=uptime_24h,
         total_24h=total_24h,
         up_24h=up_24h,
         down_24h=down_24h,

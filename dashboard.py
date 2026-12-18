@@ -7,7 +7,7 @@ from flask import Blueprint, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
 import mailer
-from models import can_publish_status_page, db_session, get_monitor_limit
+from models import can_publish_status_page, db_session, get_monitor_limit, get_uptime
 from utils import is_safe_url
 
 dashboard_bp = Blueprint("dashboard", __name__)
@@ -160,7 +160,7 @@ def monitor_status(monitor_id):
                     (monitor_id,),
                 )
                 total_24h, up_24h, down_24h = cur.fetchone()
-                uptime_24h = round(up_24h * 100.0 / total_24h, 2) if total_24h else None
+                uptime_24h = get_uptime(cur, monitor_id, hours=24)
 
     except Exception as e:
         print(f"DB monitor_status error: {e}")

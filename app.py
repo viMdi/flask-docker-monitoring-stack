@@ -237,6 +237,68 @@ def init_db():
             "ON notification_log (user_id, channel, created_at);"
         )
 
+        cursor.execute("""
+            CREATE OR REPLACE FUNCTION calc_uptime(p_monitor_id INT, p_hours INT DEFAULT 24)
+            RETURNS NUMERIC AS $$
+            DECLARE
+                v_uptime NUMERIC;
+            BEGIN
+                WITH bounds AS (
+                    SELECT NOW() - (p_hours || ' hours')::INTERVAL AS w_start,
+                           NOW() AS w_end
+                ),
+                window_checks AS (
+                    SELECT 1
+                    FROM checks c
+                    CROSS JOIN bounds b
+                    WHERE c.monitor_id = p_monitor_id
+                      AND c.created_at >= b.w_start
+                      AND c.created_at <= b.w_end
+                    LIMIT 1
+                ),
+                raw AS (
+                    SELECT
+                        c.is_up,
+                        GREATEST(c.created_at, b.w_start) AS s,
+                        LEAST(
+                            COALESCE(
+                                LEAD(c.created_at) OVER (
+                                    PARTITION BY c.monitor_id
+                                    ORDER BY c.created_at
+                                ),
+                                b.w_end
+                            ),
+                            b.w_end
+                        ) AS e
+                    FROM checks c
+                    CROSS JOIN bounds b
+                    WHERE c.monitor_id = p_monitor_id
+                      AND c.created_at > b.w_start - INTERVAL '1 hour'
+                      AND c.created_at < b.w_end
+                ),
+                agg AS (
+                    SELECT
+                        GREATEST(EXTRACT(EPOCH FROM (e - s)), 0) AS sec,
+                        is_up
+                    FROM raw
+                )
+                SELECT
+                    CASE
+                        WHEN NOT EXISTS (SELECT 1 FROM window_checks) THEN NULL
+                        ELSE ROUND(
+                            (1 - COALESCE(SUM(sec) FILTER (WHERE NOT is_up), 0)
+                                 / GREATEST(SUM(sec), 1)) * 100,
+                            2
+                        )
+                    END
+                INTO v_uptime
+                FROM agg;
+
+                RETURN v_uptime;
+            END;
+            $$ LANGUAGE plpgsql STABLE;
+        """)
+
         conn.commit()
         cursor.close()
         conn.close()

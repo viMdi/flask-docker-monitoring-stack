@@ -52,3 +52,9 @@ PUBLIC_STATUS_PLANS = frozenset({"business"})
 
 def can_publish_status_page(plan: str) -> bool:
     return plan in PUBLIC_STATUS_PLANS
+
+
+def get_uptime(cur, monitor_id: int, hours: int = 24):
+    cur.execute("SELECT calc_uptime(%s, %s);", (monitor_id, hours))
+    row = cur.fetchone()
+    return row[0] if row else None
