@@ -13,6 +13,7 @@ from utils import (
     fetch_with_safe_redirects,
     is_safe_url,
 )
+import mailer
 
 ALERT_REPEAT_SECONDS = 1800
 FLAP_CONFIRM_THRESHOLD = 2
@@ -128,7 +129,8 @@ def check_all():
             """
             SELECT m.id, m.url, m.telegram_chat_id, m.expected_keyword,
                    m.last_is_up, m.last_alert_at, m.ssl_alert_date,
-                   m.down_streak, m.up_streak
+                   m.down_streak, m.up_streak,
+                   m.user_id, u.email, u.email_verified_at IS NOT NULL AS email_verified
             FROM monitors m
             JOIN users u ON m.user_id = u.id
             WHERE m.is_active = TRUE
@@ -156,6 +158,9 @@ def check_all():
             ssl_alert_date,
             down_streak,
             up_streak,
+            user_id,
+            email,
+            email_verified,
         ) in monitors:
             try:
                 is_safe, result_data = is_safe_url(url)
@@ -195,10 +200,28 @@ def check_all():
                 alert_sent = False
                 if alert_kind in ("down", "repeat_down"):
                     send_alert(url, status_code, chat_id, custom_text=failure_text)
+                    if alert_kind == "down" and email_verified and email:
+                        subject = f"🚨 {url} недоступен"
+                        body = (
+                            f"Сайт {url} недоступен.\n\n"
+                            f"HTTP статус: {status_code or 'Нет ответа'}\n\n"
+                            f"Проверьте сайт и примите меры."
+                        )
+                        try:
+                            mailer.send_email(user_id, email, subject, body, kind="down", monitor_id=monitor_id)
+                        except Exception as e:
+                            print(f"[EMAIL ERROR] {url}: {type(e).__name__}")
                     alert_sent = True
                     print(f"[DOWN] {url} (Status: {status_code}, alert={alert_kind})")
                 elif alert_kind == "recovery":
                     send_alert(url, status_code, chat_id, custom_text=f"✅ {url} снова работает (HTTP {status_code}).")
+                    if email_verified and email:
+                        subject = f"✅ {url} снова работает"
+                        body = f"Сайт {url} снова работает (HTTP {status_code})."
+                        try:
+                            mailer.send_email(user_id, email, subject, body, kind="recovery", monitor_id=monitor_id)
+                        except Exception as e:
+                            print(f"[EMAIL ERROR] {url}: {type(e).__name__}")
                     print(f"[OK] {url} (Status: {status_code}, alert=recovery)")
                 elif is_up:
                     print(f"[OK] {url} (Status: {status_code})")
