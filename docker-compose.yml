@@ -38,6 +38,14 @@ services:
       TG_BOT_TOKEN: ${TG_BOT_TOKEN}
       TG_CHAT_ID: ${TG_CHAT_ID}
       SECRET_KEY: ${SECRET_KEY}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM}
+      EMAIL_ENABLED: ${EMAIL_ENABLED:-false}
+      EMAIL_CAP_GLOBAL: ${EMAIL_CAP_GLOBAL:-150}
+      EMAIL_CAP_USER: ${EMAIL_CAP_USER:-20}
 
   worker:
     image: ghcr.io/vimdi/flask_hlab:latest
@@ -60,6 +68,14 @@ services:
       TG_CHAT_ID: ${TG_CHAT_ID}
       SECRET_KEY: ${SECRET_KEY}
       HEARTBEAT_URL: ${HEARTBEAT_URL:-}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM}
+      EMAIL_ENABLED: ${EMAIL_ENABLED:-false}
+      EMAIL_CAP_GLOBAL: ${EMAIL_CAP_GLOBAL:-150}
+      EMAIL_CAP_USER: ${EMAIL_CAP_USER:-20}
 
 
   nginx:
