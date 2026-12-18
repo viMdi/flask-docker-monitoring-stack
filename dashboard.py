@@ -41,12 +41,31 @@ def index():
     except Exception as e:
         print(f"DB dashboard select error: {e}")
 
+    can_publish = can_publish_status_page(current_user.plan)
+    if not can_publish and monitors and any(m[7] for m in monitors):
+        try:
+            with db_session() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "UPDATE monitors SET is_public = FALSE WHERE user_id = %s AND is_public = TRUE RETURNING id;",
+                        (current_user.id,),
+                    )
+                    reset_ids = {row[0] for row in cur.fetchall()}
+            if reset_ids:
+                monitors = [m[:7] + (False,) + m[8:] if m[0] in reset_ids else m for m in monitors]
+                flash(
+                    "Публичные статус-страницы доступны только на тарифе Business. Публикация снята.",
+                    "error",
+                )
+        except Exception as e:
+            print(f"DB is_public self-heal error: {e}")
+
     email_used_24h, email_cap_24h, _, _ = mailer.email_usage(current_user.id)
 
     return render_template(
         "dashboard.html",
         monitors=monitors,
-        can_publish=can_publish_status_page(current_user.plan),
+        can_publish=can_publish,
         email=email,
         email_verified_at=email_verified_at,
         email_enabled=mailer.email_enabled(),

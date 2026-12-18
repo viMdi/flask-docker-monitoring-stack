@@ -3,7 +3,7 @@ import secrets
 import time
 
 from dotenv import load_dotenv
-from flask import Flask, flash, redirect, render_template, url_for
+from flask import Flask, flash, make_response, redirect, render_template, request, url_for
 from flask_login import LoginManager, current_user
 from flask_wtf.csrf import CSRFError, CSRFProtect
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -50,7 +50,19 @@ def not_found(e):
 @app.errorhandler(429)
 def ratelimit_handler(e):
     flash("Слишком много запросов. Подождите минуту и попробуйте снова.", "error")
-    return redirect(url_for("public.index")), 429
+    if request.path.startswith("/s/"):
+        body = (
+            "<!doctype html><html lang='ru'><head><meta charset='utf-8'>"
+            "<title>Слишком много запросов</title></head>"
+            "<body style='font-family: sans-serif; padding: 40px; text-align: center;'>"
+            "<h1>Слишком много запросов</h1>"
+            "<p>Попробуйте через минуту.</p></body></html>"
+        )
+    else:
+        body = render_template("index.html")
+    resp = make_response(body, 429)
+    resp.headers["Retry-After"] = "60"
+    return resp
 
 
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)

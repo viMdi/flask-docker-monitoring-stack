@@ -82,8 +82,10 @@ def public_status(token):
         with db_session() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT id, url, is_active, last_is_up, ssl_days_left "
-                    "FROM monitors WHERE public_token = %s AND is_public = TRUE;",
+                    "SELECT m.id, m.url, m.is_active, m.last_is_up, m.ssl_days_left "
+                    "FROM monitors m "
+                    "JOIN users u ON u.id = m.user_id "
+                    "WHERE m.public_token = %s AND m.is_public = TRUE AND u.plan = 'business';",
                     (token,),
                 )
                 monitor = cur.fetchone()
