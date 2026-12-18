@@ -208,7 +208,11 @@ def check_all():
                             f"Проверьте сайт и примите меры."
                         )
                         try:
-                            mailer.send_email(user_id, email, subject, body, kind="down", monitor_id=monitor_id)
+                            verdict = mailer.send_email(
+                                user_id, email, subject, body, kind="down", monitor_id=monitor_id
+                            )
+                            if verdict not in ("sent", "disabled"):
+                                print(f"[EMAIL {verdict}] {url} kind=down")
                         except Exception as e:
                             print(f"[EMAIL ERROR] {url}: {type(e).__name__}")
                     alert_sent = True
@@ -219,7 +223,11 @@ def check_all():
                         subject = f"✅ {url} снова работает"
                         body = f"Сайт {url} снова работает (HTTP {status_code})."
                         try:
-                            mailer.send_email(user_id, email, subject, body, kind="recovery", monitor_id=monitor_id)
+                            verdict = mailer.send_email(
+                                user_id, email, subject, body, kind="recovery", monitor_id=monitor_id
+                            )
+                            if verdict not in ("sent", "disabled"):
+                                print(f"[EMAIL {verdict}] {url} kind=recovery")
                         except Exception as e:
                             print(f"[EMAIL ERROR] {url}: {type(e).__name__}")
                     print(f"[OK] {url} (Status: {status_code}, alert=recovery)")
