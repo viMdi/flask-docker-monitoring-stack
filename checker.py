@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 import psycopg2
 import requests
 
+import mailer
 from models import db_session
 from utils import (
     check_keyword_in_response,
@@ -13,7 +14,6 @@ from utils import (
     fetch_with_safe_redirects,
     is_safe_url,
 )
-import mailer
 
 ALERT_REPEAT_SECONDS = 1800
 FLAP_CONFIRM_THRESHOLD = 2
