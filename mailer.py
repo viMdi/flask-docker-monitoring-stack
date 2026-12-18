@@ -43,13 +43,15 @@ def email_usage(user_id):
         with db_session() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT count(*) FROM notification_log WHERE channel = %s AND created_at > NOW() - %s::interval",
+                    "SELECT count(*) FROM notification_log "
+                    "WHERE channel = %s AND status != 'suppressed' AND created_at > NOW() - %s::interval",
                     (CHANNEL, CAP_WINDOW),
                 )
                 used_global = cur.fetchone()[0]
                 cur.execute(
                     "SELECT count(*) FROM notification_log "
-                    "WHERE user_id = %s AND channel = %s AND created_at > NOW() - %s::interval",
+                    "WHERE user_id = %s AND channel = %s AND status != 'suppressed' "
+                    "AND created_at > NOW() - %s::interval",
                     (user_id, CHANNEL, CAP_WINDOW),
                 )
                 used_user = cur.fetchone()[0]
@@ -64,13 +66,15 @@ def _reserve_attempt(user_id, monitor_id, kind):
         with conn.cursor() as cur:
             cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ("silentping:email",))
             cur.execute(
-                "SELECT count(*) FROM notification_log WHERE channel = %s AND created_at > NOW() - %s::interval",
+                "SELECT count(*) FROM notification_log "
+                "WHERE channel = %s AND status != 'suppressed' AND created_at > NOW() - %s::interval",
                 (CHANNEL, CAP_WINDOW),
             )
             used_global = cur.fetchone()[0]
             cur.execute(
                 "SELECT count(*) FROM notification_log "
-                "WHERE user_id = %s AND channel = %s AND created_at > NOW() - %s::interval",
+                "WHERE user_id = %s AND channel = %s AND status != 'suppressed' "
+                "AND created_at > NOW() - %s::interval",
                 (user_id, CHANNEL, CAP_WINDOW),
             )
             used_user = cur.fetchone()[0]

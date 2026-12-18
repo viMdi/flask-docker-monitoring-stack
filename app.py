@@ -211,12 +211,23 @@ def init_db():
             CREATE TABLE IF NOT EXISTS notification_log (
                 id SERIAL PRIMARY KEY,
                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                monitor_id INTEGER REFERENCES monitors(id) ON DELETE CASCADE,
+                monitor_id INTEGER REFERENCES monitors(id) ON DELETE SET NULL,
                 channel VARCHAR(16) NOT NULL,
                 kind VARCHAR(24) NOT NULL,
                 status VARCHAR(16) NOT NULL,
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             );
+        """)
+        cursor.execute("""
+            DO $$
+            BEGIN
+                ALTER TABLE notification_log
+                    DROP CONSTRAINT IF EXISTS notification_log_monitor_id_fkey;
+                ALTER TABLE notification_log
+                    ADD CONSTRAINT notification_log_monitor_id_fkey
+                    FOREIGN KEY (monitor_id) REFERENCES monitors(id) ON DELETE SET NULL;
+            EXCEPTION WHEN duplicate_object THEN NULL;
+            END $$;
         """)
         cursor.execute(
             "CREATE INDEX IF NOT EXISTS idx_notification_log_channel_created ON notification_log (channel, created_at);"

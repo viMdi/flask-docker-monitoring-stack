@@ -266,7 +266,10 @@ def save_email():
     if unchanged:
         flash("Адрес не изменился.", "success")
     elif raw:
-        flash("Адрес сохранён. Отправка писем пока не включена.", "success")
+        if mailer.email_enabled():
+            flash("Адрес сохранён. Подтвердите его, чтобы получать письма.", "success")
+        else:
+            flash("Адрес сохранён. Отправка писем пока не включена.", "success")
     else:
         flash("Адрес удалён. Уведомления идут только в Telegram.", "success")
     return redirect(url_for("dashboard.index"))
