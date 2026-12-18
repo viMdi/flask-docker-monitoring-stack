@@ -128,8 +128,18 @@
                 <button type="submit" class="btn-submit">Сохранить</button>
             </form>
             <p style="color: var(--text-muted); font-size: 13px; margin-top: 12px;">
-                Пустое поле + «Сохранить» — удалить адрес. Отправка писем пока не включена.
+                Пустое поле + «Сохранить» — удалить адрес.
+                {% if not email_enabled %}Отправка писем пока не включена.{% endif %}
             </p>
+            {% if email and not email_verified_at %}
+                <form action="{{ url_for('dashboard.request_email_verification') }}" method="post" style="margin-top: 12px;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn-submit">Отправить письмо подтверждения</button>
+                </form>
+                <p style="color: var(--text-muted); font-size: 13px; margin-top: 12px;">
+                    {% if email_enabled %}Писем подтверждения за 24ч: {{ email_used_24h }} из {{ email_cap_24h }}.{% else %}Кнопка заработает после включения канала.{% endif %}
+                </p>
+            {% endif %}
         </div>
 
         <div class="card">

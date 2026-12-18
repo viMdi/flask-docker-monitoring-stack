@@ -1,3 +1,4 @@
+import hashlib
 import re
 import secrets
 
@@ -5,10 +6,15 @@ import psycopg2
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
+import mailer
 from models import can_publish_status_page, db_session, get_monitor_limit
 from utils import is_safe_url
 
 dashboard_bp = Blueprint("dashboard", __name__)
+VERIFY_CAP_24H = 3
+COOLDOWN_WINDOW = "1 minute"
+VERIFY_WINDOW = "24 hours"
+TOKEN_TTL = "24 hours"
 
 
 @dashboard_bp.route("/dashboard", methods=["GET"])
@@ -35,12 +41,17 @@ def index():
     except Exception as e:
         print(f"DB dashboard select error: {e}")
 
+    email_used_24h, email_cap_24h, _, _ = mailer.email_usage(current_user.id)
+
     return render_template(
         "dashboard.html",
         monitors=monitors,
         can_publish=can_publish_status_page(current_user.plan),
         email=email,
         email_verified_at=email_verified_at,
+        email_enabled=mailer.email_enabled(),
+        email_used_24h=email_used_24h,
+        email_cap_24h=email_cap_24h,
     )
 
 
@@ -253,3 +264,107 @@ def save_email():
     else:
         flash("Адрес удалён. Уведомления идут только в Telegram.", "success")
     return redirect(url_for("dashboard.index"))
+
+
+def issue_email_token(user_id):
+    token = secrets.token_urlsafe(32)
+    digest = hashlib.sha256(token.encode()).hexdigest()
+    with db_session() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE users SET email_verify_token_hash = %s, email_verify_expires_at = NOW() + %s::interval "
+                "WHERE id = %s",
+                (digest, TOKEN_TTL, user_id),
+            )
+    return token
+
+
+def confirm_email_token(token):
+    digest = hashlib.sha256(token.encode()).hexdigest()
+    with db_session() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE users SET email_verified_at = NOW(), email_verify_token_hash = NULL, "
+                "email_verify_expires_at = NULL "
+                "WHERE email_verify_token_hash = %s AND email_verify_expires_at > NOW() AND email IS NOT NULL "
+                "RETURNING id",
+                (digest,),
+            )
+            return cur.fetchone() is not None
+
+
+@dashboard_bp.route("/request_email_verification", methods=["POST"])
+@login_required
+def request_email_verification():
+    try:
+        with db_session() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT email, email_verified_at FROM users WHERE id = %s", (current_user.id,))
+                row = cur.fetchone()
+    except Exception as e:
+        print(f"DB request_email_verification error: {e}")
+        flash("Ошибка базы данных.", "error")
+        return redirect(url_for("dashboard.index"))
+
+    email = row[0] if row else None
+    verified_at = row[1] if row else None
+    if not email:
+        flash("Сначала сохраните адрес электронной почты.", "error")
+        return redirect(url_for("dashboard.index"))
+    if verified_at:
+        flash("Адрес уже подтверждён.", "success")
+        return redirect(url_for("dashboard.index"))
+    if not mailer.email_enabled():
+        flash("Отправка писем ещё не включена: ссылка подтверждения появится после включения канала.", "error")
+        return redirect(url_for("dashboard.index"))
+
+    try:
+        with db_session() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT count(*) FILTER (WHERE status IN ('pending', 'sent', 'failed') "
+                    "AND created_at > NOW() - %s::interval), "
+                    "count(*) FILTER (WHERE status IN ('pending', 'sent', 'failed')) "
+                    "FROM notification_log "
+                    "WHERE user_id = %s AND kind = 'verify' AND created_at > NOW() - %s::interval",
+                    (COOLDOWN_WINDOW, current_user.id, VERIFY_WINDOW),
+                )
+                cool_hits, used_verify = cur.fetchone()
+    except Exception as e:
+        print(f"DB verify cooldown error: {e}")
+        flash("Ошибка базы данных.", "error")
+        return redirect(url_for("dashboard.index"))
+
+    if cool_hits:
+        flash("Письмо уже отправлено. Проверьте почту — или попробуйте через минуту.", "error")
+        return redirect(url_for("dashboard.index"))
+    if used_verify >= VERIFY_CAP_24H:
+        flash("Лимит писем подтверждения на этот адрес за 24 часа исчерпан. Попробуйте завтра.", "error")
+        return redirect(url_for("dashboard.index"))
+
+    token = issue_email_token(current_user.id)
+    link = url_for("dashboard.verify_email", token=token, _external=True)
+    body = (
+        f"Подтвердите адрес для уведомлений SilentPing:\n\n{link}\n\n"
+        "Ссылка действует 24 часа и работает один раз. Если вы не запрашивали подтверждение — просто игнорируйте письмо."
+    )
+    verdict = mailer.send_email(current_user.id, email, "Подтверждение адреса SilentPing", body, kind="verify")
+    if verdict == "sent":
+        flash("Письмо с подтверждением отправлено. Проверьте почту.", "success")
+    elif verdict in ("suppressed_global", "suppressed_user"):
+        used_user, cap_user, _, _ = mailer.email_usage(current_user.id)
+        flash(f"Достигнут лимит отправки: {used_user} из {cap_user} писем за 24 часа. Попробуйте позже.", "error")
+    else:
+        flash("Не удалось отправить письмо. Попробуйте позже.", "error")
+    return redirect(url_for("dashboard.index"))
+
+
+@dashboard_bp.route("/verify_email/<token>", methods=["GET"])
+def verify_email(token):
+    if confirm_email_token(token):
+        flash("Адрес электронной почты подтверждён.", "success")
+    else:
+        flash("Ссылка недействительна или устарела.", "error")
+    if current_user.is_authenticated:
+        return redirect(url_for("dashboard.index"))
+    return redirect(url_for("auth.login"))
