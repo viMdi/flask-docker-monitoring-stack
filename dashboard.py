@@ -59,58 +59,64 @@ def index():
 @login_required
 def add_monitor():
     url = request.form.get("url", "").strip()
-
     if url and not url.startswith(("http://", "https://")):
         url = "https://" + url
-    telegram_chat_id = request.form.get("telegram_chat_id", "").strip()
+    telegram_chat_id = request.form.get("telegram_chat_id", "").strip() or None
     expected_keyword = request.form.get("expected_keyword", "").strip() or None
-
     if expected_keyword and len(expected_keyword) > 255:
         flash("Ошибка: ключевое слово не должно превышать 255 символов.", "error")
         return redirect(url_for("dashboard.index"))
 
-    if url and telegram_chat_id:
-        try:
-            with db_session() as conn, conn.cursor() as cur:
-                cur.execute(
-                    "SELECT COUNT(*) FROM monitors WHERE user_id = %s;",
-                    (current_user.id,),
-                )
+    email_verified = False
+    try:
+        with db_session() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT email_verified_at IS NOT NULL FROM users WHERE id = %s", (current_user.id,))
+                row = cur.fetchone()
+                email_verified = bool(row and row[0])
+    except Exception as e:
+        print(f"DB add_monitor channel select error: {e}")
+        flash("Ошибка базы данных. Попробуйте позже.", "error")
+        return redirect(url_for("dashboard.index"))
+
+    if not url:
+        flash("Укажите адрес сайта.", "error")
+        return redirect(url_for("dashboard.index"))
+    if telegram_chat_id is None and not email_verified:
+        flash("Нужен хотя бы один канал уведомлений: Telegram ID или подтверждённый email.", "error")
+        return redirect(url_for("dashboard.index"))
+
+    is_safe, error_msg = is_safe_url(url)
+    if not is_safe:
+        flash(f"Ошибка: {error_msg}", "error")
+        return redirect(url_for("dashboard.index"))
+
+    try:
+        with db_session() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT COUNT(*) FROM monitors WHERE user_id = %s;", (current_user.id,))
                 current_count = cur.fetchone()[0]
-        except Exception as e:
-            print(f"DB count_monitors error: {e}")
-            flash("Ошибка базы данных. Попробуйте позже.", "error")
-            return redirect(url_for("dashboard.index"))
+                limit = get_monitor_limit(current_user.plan)
+                if limit is not None and current_count >= limit:
+                    flash(f"Лимит тарифа «{current_user.plan}» — {limit} монитор(ов). Обновите тариф.", "error")
+                    return redirect(url_for("dashboard.index"))
+                cur.execute(
+                    "INSERT INTO monitors (user_id, url, telegram_chat_id, expected_keyword, public_token) "
+                    "VALUES (%s, %s, %s, %s, %s)",
+                    (current_user.id, url, telegram_chat_id, expected_keyword, secrets.token_urlsafe(16)),
+                )
+    except psycopg2.errors.UniqueViolation:
+        flash(f"Ошибка: сайт {url} уже есть в вашем списке.", "error")
+        return redirect(url_for("dashboard.index"))
+    except Exception as e:
+        print(f"DB add_monitor error: {e}")
+        flash("Произошла ошибка при добавлении сайта.", "error")
+        return redirect(url_for("dashboard.index"))
 
-        limit = get_monitor_limit(current_user.plan)
-        if limit is not None and current_count >= limit:
-            flash(f"Лимит тарифа «{current_user.plan}» — {limit} монитор(ов). Обновите тариф.", "error")
-            return redirect(url_for("dashboard.index"))
-
-    if url:
-        is_safe, error_msg = is_safe_url(url)
-        if not is_safe:
-            flash(f"Ошибка: {error_msg}", "error")
-            return redirect(url_for("dashboard.index"))
-
-    if url and telegram_chat_id:
-        try:
-            with db_session() as conn:
-                with conn.cursor() as cur:
-                    public_token = secrets.token_urlsafe(16)
-                    cur.execute(
-                        "INSERT INTO monitors "
-                        "(user_id, url, telegram_chat_id, expected_keyword, public_token) "
-                        "VALUES (%s, %s, %s, %s, %s)",
-                        (current_user.id, url, telegram_chat_id, expected_keyword, public_token),
-                    )
-            flash(f"Сайт {url} успешно добавлен в мониторинг!", "success")
-        except psycopg2.errors.UniqueViolation:
-            flash(f"Ошибка: сайт {url} уже есть в вашем списке.", "error")
-        except Exception as e:
-            print(f"DB add_monitor error: {e}")
-            flash("Произошла ошибка при добавлении сайта.", "error")
-
+    if telegram_chat_id:
+        flash(f"Сайт {url} добавлен в мониторинг. Алерты: Telegram.", "success")
+    else:
+        flash(f"Сайт {url} добавлен в мониторинг. Алерты: подтверждённый email.", "success")
     return redirect(url_for("dashboard.index"))
 
 
