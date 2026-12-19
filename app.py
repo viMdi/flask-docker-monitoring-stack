@@ -311,6 +311,73 @@ def init_db():
             $$ LANGUAGE plpgsql STABLE;
         """)
 
+        # === Billing (Этап 2) ===
+        cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS subscription_end TIMESTAMPTZ;")
+        cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS billing_status VARCHAR(16) NOT NULL DEFAULT 'free';")
+        cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS tbank_rebill_id TEXT;")
+        cursor.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS uq_users_tbank_rebill
+                ON users (tbank_rebill_id)
+                WHERE tbank_rebill_id IS NOT NULL;
+        """)
+        cursor.execute("""
+            UPDATE users
+            SET billing_status = 'internal'
+            WHERE plan IN ('pro', 'business')
+              AND billing_status = 'free'
+              AND subscription_end IS NULL;
+        """)
+
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS payments (
+                id BIGSERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                amount_kop INTEGER NOT NULL,
+                currency VARCHAR(3) NOT NULL DEFAULT 'RUB',
+                status VARCHAR(24) NOT NULL,
+                tbank_payment_id VARCHAR(64) UNIQUE,
+                tbank_order_id VARCHAR(64) NOT NULL UNIQUE,
+                tbank_rebill_id TEXT,
+                plan_paid VARCHAR(16) NOT NULL,
+                receipt_url TEXT,
+                description TEXT,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                paid_at TIMESTAMPTZ,
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+        """)
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_payments_user_created ON payments (user_id, created_at DESC);")
+        cursor.execute("""
+            CREATE INDEX IF NOT EXISTS idx_payments_rebill
+                ON payments (tbank_rebill_id)
+                WHERE tbank_rebill_id IS NOT NULL;
+        """)
+
+        cursor.execute("""
+            CREATE OR REPLACE FUNCTION payments_set_updated_at()
+            RETURNS TRIGGER AS $$
+            BEGIN
+                NEW.updated_at = NOW();
+                RETURN NEW;
+            END;
+            $$ LANGUAGE plpgsql;
+        """)
+        cursor.execute("""
+            DO $$
+            BEGIN
+                IF NOT EXISTS (
+                    SELECT 1 FROM pg_trigger
+                    WHERE tgname = 'trg_payments_updated_at'
+                      AND tgrelid = 'payments'::regclass
+                ) THEN
+                    CREATE TRIGGER trg_payments_updated_at
+                    BEFORE UPDATE ON payments
+                    FOR EACH ROW
+                    EXECUTE FUNCTION payments_set_updated_at();
+                END IF;
+            END $$;
+        """)
+
         conn.commit()
         cursor.close()
         conn.close()
