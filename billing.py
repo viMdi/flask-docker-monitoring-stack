@@ -1,24 +1,27 @@
+import base64
 import hashlib
+import hmac
+import json
 import os
 from abc import ABC, abstractmethod
+from urllib.parse import urlencode
 
 import requests
 
 TBANK_API_BASE = "https://securepay.tinkoff.ru/v2"
+ROBOKASSA_INIT_URL = "https://auth.robokassa.ru/Merchant/Index.aspx"
+ROBOKASSA_RECURRING_URL = "https://auth.robokassa.ru/Merchant/Recurring"
+ROBOKASSA_REFUND_URL = "https://services.robokassa.ru/RefundService/Refund/Create"
 REQUEST_TIMEOUT = (5, 10)
 MAX_ORDER_ID_LENGTH = 40
 
 
 class BillingError(RuntimeError):
-    """Ошибка платёжного шлюза: сеть, отказ по ErrorCode, неверный ответ."""
+    """Ошибка платёжного шлюза: сеть, отказ, неверный ответ."""
 
 
 class PaymentGateway(ABC):
-    """Абстракция платёжного провайдера.
-
-    Сейчас реализация одна (Т-Касса). Интерфейс позволяет добавить
-    ЮKassa или другой шлюз без изменения бизнес-логики (#54.3.3+).
-    """
+    """Абстракция платёжного провайдера."""
 
     @abstractmethod
     def is_configured(self) -> bool:
@@ -26,37 +29,38 @@ class PaymentGateway(ABC):
 
     @abstractmethod
     def create_payment(self, order_id, amount_kop, description, customer_key=None, recurrent=False):
-        """Инициация одноразового платежа.
-
-        Возвращает (payment_url, payment_id). Бросает BillingError при отказе.
-        """
+        """Инициация платежа. Возвращает (payment_url, payment_id)."""
 
     @abstractmethod
     def create_recurrent_payment(self, order_id, amount_kop, rebill_id, description):
-        """Списание по сохранённому способу оплаты (рекуррент)."""
+        """Списание по сохранённому способу оплаты."""
 
     @abstractmethod
     def refund(self, payment_id, amount_kop=None):
-        """Возврат средств. amount_kop=None — полный возврат."""
+        """Возврат средств."""
 
     @abstractmethod
     def verify_webhook_signature(self, payload) -> bool:
-        """Проверка подписи входящего уведомления от шлюза."""
+        """Проверка подписи входящего уведомления."""
+
+
+def get_gateway() -> PaymentGateway:
+    provider = (os.getenv("PAYMENT_PROVIDER") or "robokassa").strip().lower()
+    if provider == "tbank":
+        return TBankGateway()
+    if provider == "robokassa":
+        return RobokassaGateway()
+    raise BillingError(f"unknown payment provider: {provider}")
+
+
+# ======================================================================
+# T-Касса (future adapter, если будет ИП)
+# ======================================================================
 
 
 class TBankGateway(PaymentGateway):
-    """Реализация эквайринга Т-Банка (Т-Касса).
-
-    Подпись исходящих запросов (Init, Cancel): все поля кроме Token и Receipt,
-    + Password, сортировка по ключам, конкатенация ЗНАЧЕНИЙ, SHA-256 hex.
-    TerminalKey ВХОДИТ в подпись.
-
-    Подпись вебхуков (Notification): то же самое, но БЕЗ TerminalKey
-    (не участвует в токене уведомления).
-
-    TODO #54.3.2: IP-allowlist вебхуков Т-Кассы (доп. защита от спама/DoS).
-    P2: вложенные Data-поля (формат ключ=значение;...) если появятся.
-    """
+    """Эквайринг Т-Банка. Подпись Init: все поля + Password, SHA-256.
+    Подпись вебхука: без TerminalKey."""
 
     WEBHOOK_EXCLUDE = ("Token", "Receipt", "TerminalKey")
 
@@ -104,19 +108,12 @@ class TBankGateway(PaymentGateway):
         except ValueError as e:
             raise BillingError(f"invalid JSON from {method}") from e
         if not data.get("Success"):
-            code = data.get("ErrorCode")
-            msg = data.get("Message")
-            raise BillingError(f"{method} rejected: code={code}, message={msg}")
+            raise BillingError(f"{method} rejected: code={data.get('ErrorCode')}, msg={data.get('Message')}")
         return data
 
     def create_payment(self, order_id, amount_kop, description, customer_key=None, recurrent=False):
         order_id = self._validate_order_id(order_id)
-        params = {
-            "Amount": int(amount_kop),
-            "OrderId": order_id,
-            "Description": description,
-            "Currency": "RUB",
-        }
+        params = {"Amount": int(amount_kop), "OrderId": order_id, "Description": description, "Currency": "RUB"}
         if self._notification_url:
             params["NotificationURL"] = self._notification_url
         if recurrent:
@@ -152,3 +149,170 @@ class TBankGateway(PaymentGateway):
             params["Amount"] = int(amount_kop)
         data = self._post("Cancel", params)
         return str(data.get("PaymentId"))
+
+
+# ======================================================================
+# Robokassa (активный шлюз для самозанятых)
+# ======================================================================
+
+
+class RobokassaGateway(PaymentGateway):
+    """Robokassa: приём платежей для НПД/ИП/ООО.
+
+    Init: редирект на auth.robokassa.ru, подпись MD5/SHA-256 от
+          MerchantLogin:OutSum:InvId:Password1[:Shp_*].
+    Webhook (ResultURL): подпись OutSum:InvId:Password2[:Shp_*].
+    Recurring: POST /Merchant/Recurring с PreviousInvoiceID.
+    Refund: JWT (Password3) → POST /RefundService/Refund/Create.
+
+    IP вебхуков: 185.59.216.65, 185.59.217.65.
+    Ответ на вебхук: текст OK{InvId}.
+    """
+
+    def __init__(
+        self,
+        merchant_login=None,
+        password1=None,
+        password2=None,
+        password3=None,
+        is_test=None,
+        hash_algo=None,
+    ):
+        self._login = merchant_login or (os.getenv("ROBOKASSA_MERCHANT_LOGIN") or "").strip()
+        self._pass1 = password1 or (os.getenv("ROBOKASSA_PASSWORD1") or "").strip()
+        self._pass2 = password2 or (os.getenv("ROBOKASSA_PASSWORD2") or "").strip()
+        self._pass3 = password3 or (os.getenv("ROBOKASSA_PASSWORD3") or "").strip()
+        raw_test = is_test if is_test is not None else (os.getenv("ROBOKASSA_IS_TEST") or "1").strip()
+        self._is_test = raw_test.lower() in ("1", "true", "yes")
+        self._hash_algo = (hash_algo or (os.getenv("ROBOKASSA_HASH_ALGO") or "md5").strip()).lower()
+        if self._hash_algo not in ("md5", "sha256"):
+            raise BillingError(f"unsupported hash algo: {self._hash_algo}")
+
+    def is_configured(self) -> bool:
+        return bool(self._login and self._pass1 and self._pass2)
+
+    # ------------------------------------------------------------------
+    # Подпись
+    # ------------------------------------------------------------------
+    def _hash(self, data: str) -> str:
+        raw = data.encode("utf-8")
+        if self._hash_algo == "sha256":
+            return hashlib.sha256(raw).hexdigest()
+        return hashlib.md5(raw).hexdigest()
+
+    def _shp_suffix(self, shp_params: dict) -> str:
+        if not shp_params:
+            return ""
+        return "".join(f":{k}={shp_params[k]}" for k in sorted(shp_params))
+
+    def _sign_init(self, out_sum: str, inv_id, shp_params=None) -> str:
+        base = f"{self._login}:{out_sum}:{inv_id}:{self._pass1}"
+        return self._hash(base + self._shp_suffix(shp_params or {}))
+
+    def _sign_result(self, out_sum: str, inv_id, shp_params=None) -> str:
+        base = f"{out_sum}:{inv_id}:{self._pass2}"
+        return self._hash(base + self._shp_suffix(shp_params or {}))
+
+    def verify_webhook_signature(self, payload) -> bool:
+        if not isinstance(payload, dict):
+            return False
+        sig = payload.get("SignatureValue")
+        if not sig:
+            return False
+        out_sum = payload.get("OutSum", "")
+        inv_id = payload.get("InvId", "")
+        shp = {k: v for k, v in payload.items() if k.startswith("Shp_")}
+        expected = self._sign_result(out_sum, inv_id, shp)
+        return hmac.compare_digest(expected.lower(), str(sig).lower())
+
+    # ------------------------------------------------------------------
+    # Helpers
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _format_sum(amount_kop: int) -> str:
+        """Копейки - рубли строкой без float: 99000 - '990.00'."""
+        return f"{amount_kop // 100}.{amount_kop % 100:02d}"
+
+    @staticmethod
+    def _validate_inv_id(inv_id):
+        inv_id = int(inv_id)
+        if inv_id < 1 or inv_id > 9223372036854775807:
+            raise BillingError(f"InvId must be 1..2^63-1, got {inv_id}")
+        return inv_id
+
+    # ------------------------------------------------------------------
+    # Платежи
+    # ------------------------------------------------------------------
+    def create_payment(self, order_id, amount_kop, description, customer_key=None, recurrent=False):
+        inv_id = self._validate_inv_id(order_id)
+        out_sum = self._format_sum(int(amount_kop))
+        shp = {}
+        if customer_key:
+            shp["Shp_uid"] = str(customer_key)
+        sig = self._sign_init(out_sum, inv_id, shp)
+        params = {
+            "MerchantLogin": self._login,
+            "OutSum": out_sum,
+            "InvId": inv_id,
+            "Description": description[:100],
+            "SignatureValue": sig,
+            "Culture": "ru",
+            "Encoding": "utf-8",
+        }
+        if self._is_test:
+            params["IsTest"] = "1"
+        if recurrent:
+            params["Recurring"] = "true"
+        params.update(shp)
+        url = f"{ROBOKASSA_INIT_URL}?{urlencode(params)}"
+        return url, str(inv_id)
+
+    def create_recurrent_payment(self, order_id, amount_kop, rebill_id, description):
+        inv_id = self._validate_inv_id(order_id)
+        prev_id = self._validate_inv_id(rebill_id)
+        out_sum = self._format_sum(int(amount_kop))
+        sig = self._sign_init(out_sum, inv_id)
+        params = {
+            "MerchantLogin": self._login,
+            "OutSum": out_sum,
+            "InvoiceID": inv_id,
+            "PreviousInvoiceID": prev_id,
+            "Description": description[:100],
+            "SignatureValue": sig,
+            "Encoding": "utf-8",
+        }
+        if self._is_test:
+            params["IsTest"] = "1"
+        try:
+            resp = requests.post(ROBOKASSA_RECURRING_URL, data=params, timeout=REQUEST_TIMEOUT)
+            resp.raise_for_status()
+        except requests.exceptions.RequestException as e:
+            raise BillingError(f"recurring network error: {type(e).__name__}") from e
+        body = resp.text.strip()
+        if not body.startswith("OK"):
+            raise BillingError(f"recurring rejected: {body[:200]}")
+        return str(inv_id)
+
+    def refund(self, payment_id, amount_kop=None):
+        if not self._pass3:
+            raise BillingError("Password3 not configured, cannot refund")
+        payload = {"OpKey": str(payment_id)}
+        if amount_kop is not None:
+            payload["RefundSum"] = amount_kop / 100
+        header = base64.urlsafe_b64encode(json.dumps({"alg": "HS256", "typ": "JWT"}).encode()).rstrip(b"=")
+        body = base64.urlsafe_b64encode(json.dumps(payload).encode()).rstrip(b"=")
+        signing_input = header + b"." + body
+        signature = hmac.new(self._pass3.encode(), signing_input, hashlib.sha256).digest()
+        sig_b64 = base64.urlsafe_b64encode(signature).rstrip(b"=")
+        token = (signing_input + b"." + sig_b64).decode()
+        try:
+            resp = requests.post(
+                ROBOKASSA_REFUND_URL,
+                data=token,
+                headers={"Content-Type": "application/json"},
+                timeout=REQUEST_TIMEOUT,
+            )
+            resp.raise_for_status()
+        except requests.exceptions.RequestException as e:
+            raise BillingError(f"refund network error: {type(e).__name__}") from e
+        return resp.text.strip()[:200]
