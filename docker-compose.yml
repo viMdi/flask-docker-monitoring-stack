@@ -31,6 +31,7 @@ services:
       psqldatabases:
         condition: service_healthy
     environment:
+      PYTHONUNBUFFERED: 1
       DB_HOST: psqldatabases
       DB_NAME: ${DB_NAME}
       DB_USER: ${DB_USER}
