@@ -177,13 +177,20 @@ class RobokassaGateway(PaymentGateway):
         password3=None,
         is_test=None,
         hash_algo=None,
+        test_password1=None,
+        test_password2=None,
     ):
         self._login = merchant_login or (os.getenv("ROBOKASSA_MERCHANT_LOGIN") or "").strip()
-        self._pass1 = password1 or (os.getenv("ROBOKASSA_PASSWORD1") or "").strip()
-        self._pass2 = password2 or (os.getenv("ROBOKASSA_PASSWORD2") or "").strip()
-        self._pass3 = password3 or (os.getenv("ROBOKASSA_PASSWORD3") or "").strip()
         raw_test = is_test if is_test is not None else (os.getenv("ROBOKASSA_IS_TEST") or "1").strip()
         self._is_test = raw_test.lower() in ("1", "true", "yes")
+        prod1 = password1 or (os.getenv("ROBOKASSA_PASSWORD1") or "").strip()
+        prod2 = password2 or (os.getenv("ROBOKASSA_PASSWORD2") or "").strip()
+        test1 = test_password1 or (os.getenv("ROBOKASSA_TEST_PASSWORD1") or "").strip()
+        test2 = test_password2 or (os.getenv("ROBOKASSA_TEST_PASSWORD2") or "").strip()
+        # В тестовом режиме Robokassa подписывает тестовыми паролями.
+        self._pass1 = (test1 or prod1) if self._is_test else prod1
+        self._pass2 = (test2 or prod2) if self._is_test else prod2
+        self._pass3 = password3 or (os.getenv("ROBOKASSA_PASSWORD3") or "").strip()
         self._hash_algo = (hash_algo or (os.getenv("ROBOKASSA_HASH_ALGO") or "md5").strip()).lower()
         if self._hash_algo not in ("md5", "sha256"):
             raise BillingError(f"unsupported hash algo: {self._hash_algo}")

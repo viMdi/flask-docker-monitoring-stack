@@ -9,6 +9,7 @@ from flask_wtf.csrf import CSRFError, CSRFProtect
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from auth import auth_bp
+from billing_routes import billing_bp
 from dashboard import dashboard_bp
 from extensions import limiter
 from models import User, db_session, get_db_connection
@@ -32,6 +33,8 @@ limiter.init_app(app)
 app.register_blueprint(auth_bp)
 app.register_blueprint(dashboard_bp)
 app.register_blueprint(public_bp)
+app.register_blueprint(billing_bp)
+csrf.exempt(billing_bp)
 
 
 @app.errorhandler(CSRFError)
@@ -314,11 +317,21 @@ def init_db():
         # === Billing (Этап 2) ===
         cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS subscription_end TIMESTAMPTZ;")
         cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS billing_status VARCHAR(16) NOT NULL DEFAULT 'free';")
-        cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS tbank_rebill_id TEXT;")
         cursor.execute("""
-            CREATE UNIQUE INDEX IF NOT EXISTS uq_users_tbank_rebill
-                ON users (tbank_rebill_id)
-                WHERE tbank_rebill_id IS NOT NULL;
+            DO $$
+            BEGIN
+                IF EXISTS (SELECT 1 FROM information_schema.columns
+                           WHERE table_name = 'users' AND column_name = 'tbank_rebill_id') THEN
+                    ALTER TABLE users RENAME COLUMN tbank_rebill_id TO provider_rebill_id;
+                END IF;
+            END $$;
+        """)
+        cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS provider_rebill_id TEXT;")
+        cursor.execute("ALTER INDEX IF EXISTS uq_users_tbank_rebill RENAME TO uq_users_provider_rebill;")
+        cursor.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS uq_users_provider_rebill
+                ON users (provider_rebill_id)
+                WHERE provider_rebill_id IS NOT NULL;
         """)
         cursor.execute("""
             UPDATE users
@@ -332,12 +345,13 @@ def init_db():
             CREATE TABLE IF NOT EXISTS payments (
                 id BIGSERIAL PRIMARY KEY,
                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                provider VARCHAR(16) NOT NULL DEFAULT 'robokassa',
                 amount_kop INTEGER NOT NULL,
                 currency VARCHAR(3) NOT NULL DEFAULT 'RUB',
                 status VARCHAR(24) NOT NULL,
-                tbank_payment_id VARCHAR(64) UNIQUE,
-                tbank_order_id VARCHAR(64) NOT NULL UNIQUE,
-                tbank_rebill_id TEXT,
+                provider_payment_id VARCHAR(64) UNIQUE,
+                provider_order_id VARCHAR(64) NOT NULL UNIQUE,
+                provider_rebill_id TEXT,
                 plan_paid VARCHAR(16) NOT NULL,
                 receipt_url TEXT,
                 description TEXT,
@@ -346,11 +360,45 @@ def init_db():
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             );
         """)
+        cursor.execute(
+            "ALTER TABLE payments ADD COLUMN IF NOT EXISTS provider VARCHAR(16) NOT NULL DEFAULT 'robokassa';"
+        )
+        cursor.execute("""
+            DO $$
+            BEGIN
+                IF EXISTS (SELECT 1 FROM information_schema.columns
+                           WHERE table_name = 'payments' AND column_name = 'tbank_payment_id') THEN
+                    ALTER TABLE payments RENAME COLUMN tbank_payment_id TO provider_payment_id;
+                END IF;
+                IF EXISTS (SELECT 1 FROM information_schema.columns
+                           WHERE table_name = 'payments' AND column_name = 'tbank_order_id') THEN
+                    ALTER TABLE payments RENAME COLUMN tbank_order_id TO provider_order_id;
+                END IF;
+                IF EXISTS (SELECT 1 FROM information_schema.columns
+                           WHERE table_name = 'payments' AND column_name = 'tbank_rebill_id') THEN
+                    ALTER TABLE payments RENAME COLUMN tbank_rebill_id TO provider_rebill_id;
+                END IF;
+            END $$;
+        """)
+        cursor.execute("ALTER INDEX IF EXISTS idx_payments_rebill RENAME TO idx_payments_provider_rebill;")
+        cursor.execute("""
+            CREATE INDEX IF NOT EXISTS idx_payments_provider_rebill
+                ON payments (provider_rebill_id)
+                WHERE provider_rebill_id IS NOT NULL;
+        """)
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_payments_user_created ON payments (user_id, created_at DESC);")
         cursor.execute("""
-            CREATE INDEX IF NOT EXISTS idx_payments_rebill
-                ON payments (tbank_rebill_id)
-                WHERE tbank_rebill_id IS NOT NULL;
+            DO $$
+            BEGIN
+                IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'payments_tbank_payment_id_key') THEN
+                    ALTER TABLE payments RENAME CONSTRAINT payments_tbank_payment_id_key
+                        TO payments_provider_payment_id_key;
+                END IF;
+                IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'payments_tbank_order_id_key') THEN
+                    ALTER TABLE payments RENAME CONSTRAINT payments_tbank_order_id_key
+                        TO payments_provider_order_id_key;
+                END IF;
+            END $$;
         """)
 
         cursor.execute("""
