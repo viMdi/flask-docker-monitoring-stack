@@ -14,6 +14,12 @@ ROBOKASSA_RECURRING_URL = "https://auth.robokassa.ru/Merchant/Recurring"
 ROBOKASSA_REFUND_URL = "https://services.robokassa.ru/RefundService/Refund/Create"
 REQUEST_TIMEOUT = (5, 10)
 MAX_ORDER_ID_LENGTH = 40
+TRUE_VALUES = ("1", "true", "yes", "on")
+
+
+def billing_enabled() -> bool:
+    """Тёмный запуск: false = платёжные роуты (checkout и webhook) не активны."""
+    return (os.getenv("BILLING_ENABLED") or "").strip().lower() in TRUE_VALUES
 
 
 class BillingError(RuntimeError):
