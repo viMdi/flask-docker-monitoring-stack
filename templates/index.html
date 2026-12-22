@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>get200 — Мониторинг сайтов</title>
+<title>SilentPing — Мониторинг сайтов</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23FAFAFA'/><text x='50' y='68' font-family='monospace' font-size='40' font-weight='bold' text-anchor='middle' fill='%23FF9913'>200</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -157,6 +157,24 @@ footer { border-top: 1px solid var(--border); padding: 40px 0; text-align: cente
             {% endfor %}
         {% endif %}
     {% endwith %}
+
+    {% if last_check %}
+    <div style="max-width: 520px; margin: 24px auto 0; background: #ffffff; border: 1px solid var(--border); border-radius: 12px; padding: 20px; text-align: left;">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+        <div style="font-weight: 600; word-break: break-all;">{{ last_check.url }}</div>
+        {% if last_check.is_up %}
+          <span style="padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 600; background: rgba(16,185,129,0.1); color: #10B981; white-space: nowrap;">Доступен</span>
+        {% else %}
+          <span style="padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 600; background: rgba(239,68,68,0.1); color: #ef4444; white-space: nowrap;">Недоступен</span>
+        {% endif %}
+      </div>
+      <div style="margin-top: 12px; color: var(--text-muted); font-size: 14px;">
+        HTTP-код: <strong>{{ last_check.status_code if last_check.status_code is not none else '—' }}</strong>
+        &nbsp;·&nbsp; Время: <strong>{{ last_check.elapsed_ms }} мс</strong>
+        {% if last_check.failure_reason %}&nbsp;·&nbsp; Причина: <strong>{{ last_check.failure_reason }}</strong>{% endif %}
+      </div>
+    </div>
+    {% endif %}
   </div>
 </section>
 
@@ -194,12 +212,12 @@ footer { border-top: 1px solid var(--border); padding: 40px 0; text-align: cente
     <p class="section-sub">Простые и прозрачные цены без скрытых платежей.</p>
     <div class="pricing">
       <div class="price-card"><div class="price-plan">Free</div><div class="price-amount">0 <span>₽/мес</span></div><ul class="price-features"><li>1 сайт</li><li>Проверка раз в 5 минут</li><li>Алерты в Telegram</li><li>Контроль SSL</li></ul><a href="{{ url_for('auth.register') }}" class="price-btn" style="display:block; text-align:center; text-decoration:none;">Начать</a></div>
-      <div class="price-card featured"><div class="price-plan">Pro</div><div class="price-amount">990 <span>₽/мес</span></div><ul class="price-features"><li>10 сайтов</li><li>Проверка раз в минуту</li><li>Алерты в Telegram</li><li>История за 30 дней</li></ul><a href="{{ url_for('auth.register') }}" class="price-btn primary" style="display:block; text-align:center; text-decoration:none;">Начать</a></div>
-      <div class="price-card"><div class="price-plan">Business</div><div class="price-amount">2 990 <span>₽/мес</span></div><ul class="price-features"><li>Безлимит сайтов</li><li>Публичная статус-страница</li><li>Контроль SSL и ключевого слова</li><li>Приоритетная поддержка</li></ul><a href="{{ url_for('auth.register') }}" class="price-btn" style="display:block; text-align:center; text-decoration:none;">Начать</a></div>
+      <div class="price-card featured"><div class="price-plan">Pro</div><div class="price-amount">590 <span>₽/мес</span></div><ul class="price-features"><li>10 сайтов</li><li>Проверка раз в минуту</li><li>Алерты в Telegram</li><li>История за 30 дней</li></ul><a href="{{ url_for('auth.register') }}" class="price-btn primary" style="display:block; text-align:center; text-decoration:none;">Начать</a></div>
+      <div class="price-card"><div class="price-plan">Business</div><div class="price-amount">1 990 <span>₽/мес</span></div><ul class="price-features"><li>Безлимит сайтов</li><li>Публичная статус-страница</li><li>Контроль SSL и ключевого слова</li><li>Приоритетная поддержка</li></ul><a href="{{ url_for('auth.register') }}" class="price-btn" style="display:block; text-align:center; text-decoration:none;">Начать</a></div>
     </div>
   </div>
 </div>
 
-<footer><div class="container">© 2026 get200. Все права защищены.</div></footer>
+<footer><div class="container">© 2026 silentping. Все права защищены.</div></footer>
 </body>
 </html>

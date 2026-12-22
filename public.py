@@ -1,5 +1,7 @@
+import time
+
 import psycopg2
-from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, session, url_for
 from flask_login import login_required
 
 from extensions import limiter
@@ -31,23 +33,28 @@ def index():
             checked_ip = result_data
             status_code = None
             is_up = False
+            failure_reason = None
+            t0 = time.monotonic()
             response, failure_reason, _ = fetch_with_safe_redirects(url, checked_ip)
+            elapsed_ms = int((time.monotonic() - t0) * 1000)
             if response is not None:
                 status_code = response.status_code
                 if failure_reason == "https_downgrade":
-                    result = f"HTTPS недоступен: {url} перенаправляет на {response.url} (незащищённый HTTP)."
-                    flash(result, "error")
+                    pass
                 elif 200 <= status_code < 300:
                     is_up = True
-                    result = f"Сайт {url} доступен (Код: {status_code})"
-                    flash(result, "success")
                 else:
                     failure_reason = f"http_{status_code}"
-                    result = f"Сайт {url} вернул ошибку (Код: {status_code})"
-                    flash(result, "error")
             else:
-                result = f"Ошибка: сайт {url} недоступен или не отвечает."
-                flash(result, "error")
+                failure_reason = failure_reason or "connection_error"
+
+            session["last_check"] = {
+                "url": url,
+                "is_up": is_up,
+                "status_code": status_code,
+                "failure_reason": failure_reason,
+                "elapsed_ms": elapsed_ms,
+            }
 
             try:
                 with db_session() as conn:
@@ -60,7 +67,8 @@ def index():
                 print(f"DB insert error: {e}")
             return redirect(url_for("public.index"))
 
-    return render_template("index.html")
+    last_check = session.pop("last_check", None)
+    return render_template("index.html", last_check=last_check)
 
 
 @public_bp.route("/db-test", methods=["GET"])

@@ -175,7 +175,7 @@ def fetch_with_safe_redirects(url, checked_ip, max_redirects=MAX_REDIRECTS, budg
             path = parsed.path or "/"
             query = f"?{parsed.query}" if parsed.query else ""
             headers = {
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) UptimeGuard/1.0",
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) SilentPing/1.0",
                 "Host": netloc,
             }
 

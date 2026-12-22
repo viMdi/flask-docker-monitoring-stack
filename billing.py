@@ -22,7 +22,7 @@ def billing_enabled() -> bool:
     return (os.getenv("BILLING_ENABLED") or "").strip().lower() in TRUE_VALUES
 
 
-PLAN_PRICES_KOP = {"pro": 99000, "business": 299000}
+PLAN_PRICES_KOP = {"pro": 59000, "business": 199000}
 
 
 class BillingError(RuntimeError):

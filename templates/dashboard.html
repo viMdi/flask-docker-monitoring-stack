@@ -152,12 +152,12 @@
                 <form method="POST" action="{{ url_for('billing.checkout') }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="plan" value="pro">
-                    <button type="submit" class="btn-submit">Pro — 990 ₽/мес</button>
+                    <button type="submit" class="btn-submit">Pro — 590 ₽/мес</button>
                 </form>
                 <form method="POST" action="{{ url_for('billing.checkout') }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="plan" value="business">
-                    <button type="submit" class="btn-submit">Business — 2990 ₽/мес</button>
+                    <button type="submit" class="btn-submit">Business — 1990 ₽/мес</button>
                 </form>
             </div>
         </div>
