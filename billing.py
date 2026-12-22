@@ -22,6 +22,9 @@ def billing_enabled() -> bool:
     return (os.getenv("BILLING_ENABLED") or "").strip().lower() in TRUE_VALUES
 
 
+PLAN_PRICES_KOP = {"pro": 99000, "business": 299000}
+
+
 class BillingError(RuntimeError):
     """Ошибка платёжного шлюза: сеть, отказ, неверный ответ."""
 

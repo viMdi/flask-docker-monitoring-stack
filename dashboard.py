@@ -6,6 +6,7 @@ import psycopg2
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
+from billing import billing_enabled
 import mailer
 from models import can_publish_status_page, db_session, get_monitor_limit, get_uptime
 from utils import is_safe_url
@@ -23,6 +24,7 @@ def index():
     monitors = []
     email = None
     email_verified_at = None
+    billing_status = None
     try:
         with db_session() as conn:
             with conn.cursor() as cur:
@@ -32,12 +34,12 @@ def index():
                 )
                 monitors = cur.fetchall()
                 cur.execute(
-                    "SELECT email, email_verified_at FROM users WHERE id = %s",
+                    "SELECT email, email_verified_at, billing_status FROM users WHERE id = %s",
                     (current_user.id,),
                 )
                 row = cur.fetchone()
                 if row:
-                    email, email_verified_at = row
+                    email, email_verified_at, billing_status = row
     except Exception as e:
         print(f"DB dashboard select error: {e}")
 
@@ -71,6 +73,8 @@ def index():
         email_enabled=mailer.email_enabled(),
         email_used_24h=email_used_24h,
         email_cap_24h=email_cap_24h,
+        billing_status=billing_status,
+        billing_enabled=billing_enabled(),
     )
 
 

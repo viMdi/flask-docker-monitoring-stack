@@ -341,6 +341,8 @@ def init_db():
               AND subscription_end IS NULL;
         """)
 
+        cursor.execute("CREATE SEQUENCE IF NOT EXISTS billing_inv_seq START 100000;")
+
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS payments (
                 id BIGSERIAL PRIMARY KEY,

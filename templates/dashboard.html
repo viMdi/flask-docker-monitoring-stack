@@ -142,6 +142,27 @@
             {% endif %}
         </div>
 
+        {% if billing_enabled and billing_status != 'internal' %}
+        <div class="card">
+            <h3>Тарифы</h3>
+            <p style="color: var(--text-muted); font-size: 14px; margin-bottom: 20px;">
+                Текущий план: <strong>{{ current_user.plan | upper }}</strong>. Оплата продлевает подписку на 30 дней.
+            </p>
+            <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+                <form method="POST" action="{{ url_for('billing.checkout') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="plan" value="pro">
+                    <button type="submit" class="btn-submit">Pro — 990 ₽/мес</button>
+                </form>
+                <form method="POST" action="{{ url_for('billing.checkout') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="plan" value="business">
+                    <button type="submit" class="btn-submit">Business — 2990 ₽/мес</button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+
         <div class="card">
             <h3>Добавить сайт на мониторинг</h3>
             <p style="color: var(--text-muted); font-size: 14px; margin-bottom: 20px;">Введите URL и хотя бы один канал уведомлений: Telegram ID (узнать можно у бота @userinfobot) или подтверждённый email выше.
