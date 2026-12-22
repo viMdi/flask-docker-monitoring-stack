@@ -32,12 +32,18 @@ def checkout():
     try:
         with db_session() as conn:
             with conn.cursor() as cur:
+                cur.execute("SELECT billing_status FROM users WHERE id = %s;", (uid,))
+                urow = cur.fetchone()
+                if urow and urow[0] == "internal":
+                    print(f"[BILLING checkout] blocked: internal user uid={uid}")
+                    flash("Оплата недоступна для этого аккаунта.", "error")
+                    return redirect(url_for("dashboard.index"))
                 cur.execute("SELECT nextval('billing_inv_seq');")
                 inv = cur.fetchone()[0]
                 cur.execute(
                     "INSERT INTO payments (user_id, provider, amount_kop, status, provider_order_id, plan_paid, description) "
-                    "VALUES (%s, 'robokassa', %s, 'pending', %s, %s, %s);",
-                    (uid, amount, str(inv), plan, f"SilentPing {plan}"),
+                    "VALUES (%s, %s, %s, 'pending', %s, %s, %s);",
+                    (uid, gw.provider_name, amount, str(inv), plan, f"SilentPing {plan}"),
                 )
         url, _ = gw.create_payment(inv, amount, f"SilentPing {plan}", customer_key=str(uid), recurrent=False)
     except BillingError as e:
@@ -77,8 +83,9 @@ def webhook():
         with db_session() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT id, user_id, amount_kop, status, plan_paid FROM payments WHERE provider_order_id = %s;",
-                    (inv_id,),
+                    "SELECT id, user_id, amount_kop, status, plan_paid "
+                    "FROM payments WHERE provider_order_id = %s AND provider = %s;",
+                    (inv_id, gw.provider_name),
                 )
                 row = cur.fetchone()
                 if row is None:

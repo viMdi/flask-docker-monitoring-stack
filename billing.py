@@ -32,6 +32,8 @@ class BillingError(RuntimeError):
 class PaymentGateway(ABC):
     """Абстракция платёжного провайдера."""
 
+    provider_name = ""
+
     @abstractmethod
     def is_configured(self) -> bool:
         """Есть ли креды для работы со шлюзом."""
@@ -70,6 +72,8 @@ def get_gateway() -> PaymentGateway:
 class TBankGateway(PaymentGateway):
     """Эквайринг Т-Банка. Подпись Init: все поля + Password, SHA-256.
     Подпись вебхука: без TerminalKey."""
+
+    provider_name = "tbank"
 
     WEBHOOK_EXCLUDE = ("Token", "Receipt", "TerminalKey")
 
@@ -177,6 +181,8 @@ class RobokassaGateway(PaymentGateway):
     IP вебхуков: 185.59.216.65, 185.59.217.65.
     Ответ на вебхук: текст OK{InvId}.
     """
+
+    provider_name = "robokassa"
 
     def __init__(
         self,

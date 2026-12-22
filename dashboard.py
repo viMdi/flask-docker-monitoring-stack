@@ -7,7 +7,7 @@ from flask import Blueprint, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
 import mailer
-from billing import billing_enabled
+from billing import billing_enabled, get_gateway
 from models import can_publish_status_page, db_session, get_monitor_limit, get_uptime
 from utils import is_safe_url
 
@@ -25,6 +25,10 @@ def index():
     email = None
     email_verified_at = None
     billing_status = None
+    inv_hint = (request.args.get("InvId") or "").strip()
+    if not (inv_hint.isdigit() and len(inv_hint) <= 18):
+        inv_hint = ""
+    payment_notice = None
     try:
         with db_session() as conn:
             with conn.cursor() as cur:
@@ -40,8 +44,39 @@ def index():
                 row = cur.fetchone()
                 if row:
                     email, email_verified_at, billing_status = row
+                if inv_hint:
+                    cur.execute(
+                        "SELECT p.status, p.plan_paid, u.subscription_end "
+                        "FROM payments p "
+                        "JOIN users u ON u.id = p.user_id "
+                        "WHERE p.provider_order_id = %s AND p.provider = %s AND p.user_id = %s;",
+                        (inv_hint, get_gateway().provider_name, current_user.id),
+                    )
+                    prow = cur.fetchone()
+                    if prow:
+                        p_status, p_plan, p_end = prow
+                        if p_status == "succeeded":
+                            if p_end:
+                                payment_notice = (
+                                    "success",
+                                    f"Оплата получена. Тариф {p_plan.upper()} активен до {p_end:%d.%m.%Y}.",
+                                )
+                            else:
+                                payment_notice = ("success", f"Оплата получена. Тариф {p_plan.upper()} активирован.")
+                        elif p_status == "pending":
+                            payment_notice = (
+                                "success",
+                                "Платёж ещё не подтверждён. Если вы оплатили — тариф обновится в течение пары минут.",
+                            )
+                        else:
+                            payment_notice = ("error", "Платёж не прошёл. Деньги не списаны — попробуйте ещё раз.")
     except Exception as e:
         print(f"DB dashboard select error: {e}")
+
+    if inv_hint:
+        if payment_notice:
+            flash(payment_notice[1], payment_notice[0])
+        return redirect(url_for("dashboard.index"))
 
     can_publish = can_publish_status_page(current_user.plan)
     if not can_publish and monitors and any(m[7] for m in monitors):
