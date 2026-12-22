@@ -9,7 +9,7 @@ from flask_wtf.csrf import CSRFError, CSRFProtect
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from auth import auth_bp
-from billing_routes import billing_bp
+from billing_routes import billing_bp, webhook
 from dashboard import dashboard_bp
 from extensions import limiter
 from models import User, db_session, get_db_connection
@@ -34,7 +34,7 @@ app.register_blueprint(auth_bp)
 app.register_blueprint(dashboard_bp)
 app.register_blueprint(public_bp)
 app.register_blueprint(billing_bp)
-csrf.exempt(billing_bp)
+csrf.exempt(webhook)
 
 
 @app.errorhandler(CSRFError)

@@ -6,8 +6,8 @@ import psycopg2
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
-from billing import billing_enabled
 import mailer
+from billing import billing_enabled
 from models import can_publish_status_page, db_session, get_monitor_limit, get_uptime
 from utils import is_safe_url
 

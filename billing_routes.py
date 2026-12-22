@@ -1,8 +1,8 @@
 from decimal import Decimal, InvalidOperation
 
-from flask import Blueprint, flash, redirect, request, session, url_for
+from flask import Blueprint, flash, redirect, request, url_for
+from flask_login import current_user, login_required
 
-from auth import login_required
 from billing import PLAN_PRICES_KOP, BillingError, billing_enabled, get_gateway
 from extensions import limiter
 from models import db_session
@@ -27,7 +27,7 @@ def checkout():
     if not gw.is_configured():
         flash("Платёжный шлюз не настроен.", "error")
         return redirect(url_for("dashboard.index"))
-    uid = session["user_id"]
+    uid = current_user.id
     amount = PLAN_PRICES_KOP[plan]
     try:
         with db_session() as conn:
