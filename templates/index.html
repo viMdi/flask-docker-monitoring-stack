@@ -5,9 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SilentPing — Мониторинг сайтов</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23FAFAFA'/><text x='50' y='68' font-family='monospace' font-size='40' font-weight='bold' text-anchor='middle' fill='%23FF9913'>200</text></svg>">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Fira+Code:wght@500;700&display=swap" rel="stylesheet">
 <style>
 :root {
   --bg: #FAFAFA;
@@ -17,10 +14,12 @@
   --accent: #FF9913;
   --accent-dark: #8B4513;
   --gradient: linear-gradient(135deg, var(--accent), var(--accent-dark));
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text); line-height: 1.6; overflow-x: hidden; }
-h1, h2, h3 { font-family: 'Inter', sans-serif; letter-spacing: -0.02em; }
+body { font-family: var(--font-sans); background-color: var(--bg); color: var(--text); line-height: 1.6; overflow-x: hidden; }
+h1, h2, h3 { font-family: var(--font-sans); letter-spacing: -0.02em; }
 a { text-decoration: none; color: inherit; }
 
 .bg-shape { position: absolute; border-radius: 50%; filter: blur(80px); z-index: -1; pointer-events: none; }
@@ -31,7 +30,7 @@ nav { height: 64px; display: flex; align-items: center; justify-content: space-b
 .nav-links a { color: var(--text-muted); font-size: 14px; font-weight: 500; margin-left: 32px; transition: color 0.2s; }
 .nav-links a:hover { color: var(--text); }
 
-.logo-text { font-family: 'Fira Code', monospace; font-size: 14px; font-weight: 700; display: flex; align-items: center; }
+.logo-text { font-family: var(--font-mono); font-size: 14px; font-weight: 700; display: flex; align-items: center; }
 .logo-text .get { color: var(--text-muted); font-weight: 500; }
 .logo-text .code { color: var(--accent); }
 .logo-text .ok { color: #10B981; }
@@ -53,7 +52,7 @@ nav { height: 64px; display: flex; align-items: center; justify-content: space-b
 .search-icon { position: absolute; left: 14px; color: var(--text-muted); width: 18px; height: 18px; }
 .search-form input { width: 100%; padding: 10px 80px 10px 42px; border: none; background: transparent; outline: none; font-size: 15px; color: var(--text); font-family: inherit; }
 .search-form input::placeholder { color: #a3a3a3; }
-.search-shortcut { position: absolute; right: 12px; background: var(--bg); border: 1px solid var(--border); padding: 4px 8px; border-radius: 6px; font-size: 12px; color: var(--text-muted); font-family: 'Fira Code', monospace; pointer-events: none; }
+.search-shortcut { position: absolute; right: 12px; background: var(--bg); border: 1px solid var(--border); padding: 4px 8px; border-radius: 6px; font-size: 12px; color: var(--text-muted); font-family: var(--font-mono); pointer-events: none; }
 
 .container { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
 .section-title { text-align: center; font-size: 36px; font-weight: 800; margin-bottom: 16px; }
