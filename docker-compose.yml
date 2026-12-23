@@ -1,5 +1,12 @@
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   psqldatabases:
+    logging: *default-logging
     image: postgres:15
     restart: unless-stopped
     mem_limit: 512m
@@ -19,6 +26,7 @@ services:
       start_period: 10s
 
   web:
+    logging: *default-logging
     image: ghcr.io/vimdi/flask_hlab:latest
     restart: unless-stopped
     mem_limit: 384m
@@ -62,6 +70,7 @@ services:
       ROBOKASSA_TEST_PASSWORD2: ${ROBOKASSA_TEST_PASSWORD2:-}
 
   worker:
+    logging: *default-logging
     image: ghcr.io/vimdi/flask_hlab:latest
     restart: unless-stopped
     mem_limit: 384m
@@ -91,8 +100,8 @@ services:
       EMAIL_CAP_GLOBAL: ${EMAIL_CAP_GLOBAL:-150}
       EMAIL_CAP_USER: ${EMAIL_CAP_USER:-20}
 
-
   nginx:
+    logging: *default-logging
     image: nginx:latest
     restart: unless-stopped
     mem_limit: 128m
