@@ -12,6 +12,7 @@ from auth import auth_bp
 from billing_routes import billing_bp, webhook
 from dashboard import dashboard_bp
 from extensions import limiter
+from legal import legal_bp
 from models import User, db_session, get_db_connection
 from public import public_bp
 
@@ -33,6 +34,7 @@ limiter.init_app(app)
 app.register_blueprint(auth_bp)
 app.register_blueprint(dashboard_bp)
 app.register_blueprint(public_bp)
+app.register_blueprint(legal_bp)
 app.register_blueprint(billing_bp)
 csrf.exempt(webhook)
 
