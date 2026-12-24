@@ -7,7 +7,7 @@ import psycopg2
 import requests
 
 import mailer
-from models import db_session
+from models import can_check_ssl, db_session
 from utils import (
     check_keyword_in_response,
     check_ssl_expiry,
@@ -130,7 +130,8 @@ def check_all():
             SELECT m.id, m.url, m.telegram_chat_id, m.expected_keyword,
                    m.last_is_up, m.last_alert_at, m.ssl_alert_date,
                    m.down_streak, m.up_streak,
-                   m.user_id, u.email, u.email_verified_at IS NOT NULL AS email_verified
+                   m.user_id, u.email, u.email_verified_at IS NOT NULL AS email_verified,
+                   u.plan
             FROM monitors m
             JOIN users u ON m.user_id = u.id
             WHERE m.is_active = TRUE
@@ -161,6 +162,7 @@ def check_all():
             user_id,
             email,
             email_verified,
+            plan,
         ) in monitors:
             try:
                 is_safe, result_data = is_safe_url(url)
@@ -250,7 +252,14 @@ def check_all():
                 conn.commit()
 
                 parsed_url = urlparse(url)
-                if parsed_url.scheme == "https":
+                if not can_check_ssl(plan):
+                    cursor.execute(
+                        "UPDATE monitors SET ssl_days_left = NULL, ssl_alert_date = NULL "
+                        "WHERE id = %s AND (ssl_days_left IS NOT NULL OR ssl_alert_date IS NOT NULL);",
+                        (monitor_id,),
+                    )
+                    conn.commit()
+                elif parsed_url.scheme == "https":
                     hostname = parsed_url.hostname
                     port = parsed_url.port or 443
                     days_left, ssl_error = check_ssl_expiry(checked_ip, hostname, port)

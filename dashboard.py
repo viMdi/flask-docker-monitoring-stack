@@ -8,7 +8,7 @@ from flask_login import current_user, login_required
 
 import mailer
 from billing import billing_enabled, get_gateway
-from models import can_publish_status_page, db_session, get_monitor_limit, get_uptime
+from models import can_check_ssl, can_publish_status_page, db_session, get_monitor_limit, get_uptime
 from utils import is_safe_url
 
 dashboard_bp = Blueprint("dashboard", __name__)
@@ -103,6 +103,7 @@ def index():
         "dashboard.html",
         monitors=monitors,
         can_publish=can_publish,
+        can_ssl=can_check_ssl(current_user.plan),
         email=email,
         email_verified_at=email_verified_at,
         email_enabled=mailer.email_enabled(),
