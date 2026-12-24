@@ -288,15 +288,16 @@ def toggle_publish(monitor_id):
 @login_required
 def save_email():
     raw = (request.form.get("email") or "").strip().lower()
-
+    consent = request.form.get("email_consent") == "1"
     if len(raw) > 254:
         flash("Адрес слишком длинный.", "error")
         return redirect(url_for("dashboard.index"))
-
     if raw and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]{2,}", raw):
         flash("Похоже, в адресе опечатка. Проверьте написание.", "error")
         return redirect(url_for("dashboard.index"))
-
+    if raw and not consent:
+        flash("Нужно согласие на обработку адреса электронной почты.", "error")
+        return redirect(url_for("dashboard.index"))
     unchanged = False
     try:
         with db_session() as conn:
@@ -304,15 +305,26 @@ def save_email():
                 cur.execute("SELECT email FROM users WHERE id = %s", (current_user.id,))
                 row = cur.fetchone()
                 current = row[0] if row else None
-
                 if (current or "") == raw:
                     unchanged = True
-                else:
+                    if raw and consent:
+                        cur.execute(
+                            "UPDATE users SET email_consent_at = COALESCE(email_consent_at, NOW()) WHERE id = %s",
+                            (current_user.id,),
+                        )
+                elif raw:
                     cur.execute(
                         "UPDATE users SET email = %s, email_verified_at = NULL, "
-                        "email_verify_token_hash = NULL, email_verify_expires_at = NULL "
-                        "WHERE id = %s",
-                        (raw or None, current_user.id),
+                        "email_verify_token_hash = NULL, email_verify_expires_at = NULL, "
+                        "email_consent_at = NOW() WHERE id = %s",
+                        (raw, current_user.id),
+                    )
+                else:
+                    cur.execute(
+                        "UPDATE users SET email = NULL, email_verified_at = NULL, "
+                        "email_verify_token_hash = NULL, email_verify_expires_at = NULL, "
+                        "email_consent_at = NULL WHERE id = %s",
+                        (current_user.id,),
                     )
     except psycopg2.IntegrityError:
         flash("Этот адрес уже привязан к другому аккаунту.", "error")
@@ -321,7 +333,6 @@ def save_email():
         print(f"DB save_email error: {e}")
         flash("Ошибка базы данных.", "error")
         return redirect(url_for("dashboard.index"))
-
     if unchanged:
         flash("Адрес не изменился.", "success")
     elif raw:
@@ -330,7 +341,7 @@ def save_email():
         else:
             flash("Адрес сохранён. Отправка писем пока не включена.", "success")
     else:
-        flash("Адрес удалён. Уведомления идут только в Telegram.", "success")
+        flash("Адрес удалён. Согласие отозвано, уведомления идут только в Telegram.", "success")
     return redirect(url_for("dashboard.index"))
 
 
