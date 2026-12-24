@@ -43,6 +43,7 @@ li { font-size: 15px; margin-bottom: 6px; }
 <h1>{% block heading %}{% endblock %}</h1>
 <p class="meta">Редакция 1.0 от {{ legal_updated }} · машинная версия <span class="mono">{{ terms_version }}</span></p>
 {% block content %}{% endblock %}
+{% include "partials/footer.html" %}
 </div>
 </body>
 </html>
