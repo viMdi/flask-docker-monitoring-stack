@@ -14,3 +14,12 @@ def offer():
         terms_version=TERMS_VERSION,
         legal_updated=LEGAL_UPDATED,
     )
+
+
+@legal_bp.route("/privacy", methods=["GET"])
+def privacy():
+    return render_template(
+        "privacy.html",
+        terms_version=TERMS_VERSION,
+        legal_updated=LEGAL_UPDATED,
+    )
