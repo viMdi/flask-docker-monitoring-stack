@@ -114,6 +114,8 @@ def init_db():
         cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verify_token_hash VARCHAR(64);")
         cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verify_expires_at TIMESTAMPTZ;")
         cursor.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_users_email_lower ON users (lower(email));")
+        cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS terms_accepted_at TIMESTAMPTZ;")
+        cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS terms_version VARCHAR(32);")
 
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS monitors (

@@ -5,6 +5,7 @@ from flask import Blueprint, flash, redirect, render_template, request, session,
 from flask_login import current_user, login_user, logout_user
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from legal import TERMS_VERSION
 from models import User, db_session
 
 auth_bp = Blueprint("auth", __name__)
@@ -40,13 +41,18 @@ def register():
             flash("Пароль должен содержать хотя бы одну букву и одну цифру.", "error")
             return render_template("register.html")
 
+        if request.form.get("terms_accepted") != "1":
+            flash("Нужно принять оферту и политику обработки персональных данных.", "error")
+            return render_template("register.html")
+
         password_hash = generate_password_hash(password)
 
         try:
             with db_session() as conn, conn.cursor() as cur:
                 cur.execute(
-                    "INSERT INTO users (username, password_hash) VALUES (%s, %s);",
-                    (username, password_hash),
+                    "INSERT INTO users (username, password_hash, terms_accepted_at, terms_version) "
+                    "VALUES (%s, %s, NOW(), %s);",
+                    (username, password_hash, TERMS_VERSION),
                 )
             flash("Регистрация успешна! Теперь войдите.", "success")
             return redirect(url_for("auth.login"))

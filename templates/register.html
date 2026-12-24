@@ -22,6 +22,9 @@
         input:focus { border-color: var(--accent); }
         .btn-submit { background: var(--gradient); color: white; border: none; padding: 12px; border-radius: 8px; font-weight: 600; cursor: pointer; transition: opacity 0.2s; font-size: 15px; }
         .btn-submit:hover { opacity: 0.9; }
+        .consent { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; color: var(--text-muted); line-height: 1.5; }
+        .consent input[type="checkbox"] { width: 16px; height: 16px; padding: 0; margin-top: 2px; flex: 0 0 auto; accent-color: var(--accent); }
+        .consent a { color: var(--accent-dark); text-decoration: underline; }
         .links { margin-top: 24px; text-align: center; font-size: 14px; display: flex; flex-direction: column; gap: 12px; }
         .links a { color: var(--text-muted); text-decoration: none; }
         .links a:hover { color: var(--accent-dark); }
@@ -50,6 +53,10 @@
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="text" name="username" placeholder="Логин (3–32 символа)" required minlength="3" maxlength="32" autocomplete="username">
             <input type="password" name="password" placeholder="Пароль (от 6 символов, буква и цифра)" required minlength="6" maxlength="128" pattern="(?=.*[A-Za-zА-Яа-яЁё])(?=.*\d).{6,128}" title="Минимум 6 символов, хотя бы одна буква и одна цифра" autocomplete="new-password">
+            <label class="consent">
+            <input type="checkbox" name="terms_accepted" value="1" required>
+            <span>Я принимаю <a href="{{ url_for('legal.offer') }}" target="_blank" rel="noopener">публичную оферту</a> и <a href="{{ url_for('legal.privacy') }}" target="_blank" rel="noopener">политику обработки персональных данных</a></span>
+            </label>
             <button type="submit" class="btn-submit">Создать аккаунт</button>
         </form>
 
