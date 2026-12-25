@@ -109,8 +109,6 @@ def index():
         can_publish=can_publish,
         can_ssl=can_check_ssl(current_user.plan),
         terms_ok=terms_accepted_at is not None and terms_version == TERMS_VERSION,
-        terms_accepted_at=terms_accepted_at,
-        terms_version=terms_version,
         email=email,
         email_verified_at=email_verified_at,
         email_enabled=mailer.email_enabled(),
