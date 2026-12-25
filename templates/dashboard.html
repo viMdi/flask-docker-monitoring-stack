@@ -272,6 +272,31 @@
             color: var(--success);
             border: 1px solid rgba(16, 185, 129, 0.2);
         }
+
+        .consent {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            font-size: 13px;
+            color: var(--text-muted);
+            line-height: 1.5;
+            flex-basis: 100%;
+        }
+
+        .consent input[type="checkbox"] {
+            width: 16px;
+            height: 16px;
+            padding: 0;
+            margin-top: 2px;
+            flex: 0 0 auto;
+            accent-color: var(--accent);
+        }
+
+        .btn-submit:disabled {
+            opacity: .45;
+            cursor: not-allowed;
+            box-shadow: none;
+        }
     </style>
 </head>
 
@@ -348,16 +373,41 @@
             <p style="color: var(--text-muted); font-size: 14px; margin-bottom: 20px;">
                 Текущий план: <strong>{{ current_user.plan | upper }}</strong>. Оплата продлевает подписку на 30 дней.
             </p>
+            {% if terms_ok %}
+            <p style="color: var(--text-muted); font-size: 13px; margin-bottom: 16px;">
+                Оферта принята {{ terms_accepted_at.strftime('%d.%m.%Y') }} · редакция {{ terms_version }}.
+                <a href="{{ url_for('legal.offer') }}" target="_blank" rel="noopener"
+                    style="color: var(--accent-dark); text-decoration: underline;">Текст оферты</a>
+            </p>
+            {% else %}
+            <p style="color: var(--text-muted); font-size: 14px; margin-bottom: 12px;">
+                Перед оплатой примите <a href="{{ url_for('legal.offer') }}" target="_blank" rel="noopener"
+                    style="color: var(--accent-dark); text-decoration: underline;">оферту</a> и ознакомьтесь с <a
+                    href="{{ url_for('legal.privacy') }}" target="_blank" rel="noopener"
+                    style="color: var(--accent-dark); text-decoration: underline;">политикой обработки персональных
+                    данных</a>.
+            </p>
+            <form action="{{ url_for('billing.accept_terms') }}" method="post" style="margin-bottom: 20px;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label class="consent">
+                    <input type="checkbox" name="terms_accepted" value="1" required>
+                    <span>Я принимаю оферту и ознакомлен с политикой обработки персональных данных.</span>
+                </label>
+                <button type="submit" class="btn-submit">Принять оферту</button>
+            </form>
+            {% endif %}
             <div style="display: flex; gap: 12px; flex-wrap: wrap;">
                 <form method="POST" action="{{ url_for('billing.checkout') }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="plan" value="pro">
-                    <button type="submit" class="btn-submit">Pro — 590 ₽/мес</button>
+                    <button type="submit" class="btn-submit" {% if not terms_ok %}disabled{% endif %}>Pro — 590
+                        ₽/мес</button>
                 </form>
                 <form method="POST" action="{{ url_for('billing.checkout') }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="plan" value="business">
-                    <button type="submit" class="btn-submit">Business — 1990 ₽/мес</button>
+                    <button type="submit" class="btn-submit" {% if not terms_ok %}disabled{% endif %}>Business — 1990
+                        ₽/мес</button>
                 </form>
             </div>
         </div>

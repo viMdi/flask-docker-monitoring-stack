@@ -5,6 +5,7 @@ from flask_login import current_user, login_required
 
 from billing import PLAN_PRICES_KOP, BillingError, billing_enabled, get_gateway
 from extensions import limiter
+from legal import TERMS_VERSION
 from models import db_session
 
 billing_bp = Blueprint("billing", __name__)
@@ -32,11 +33,18 @@ def checkout():
     try:
         with db_session() as conn:
             with conn.cursor() as cur:
-                cur.execute("SELECT billing_status FROM users WHERE id = %s;", (uid,))
+                cur.execute(
+                    "SELECT billing_status, terms_accepted_at, terms_version FROM users WHERE id = %s;",
+                    (uid,),
+                )
                 urow = cur.fetchone()
                 if urow and urow[0] == "internal":
                     print(f"[BILLING checkout] blocked: internal user uid={uid}")
                     flash("Оплата недоступна для этого аккаунта.", "error")
+                    return redirect(url_for("dashboard.index"))
+                if not urow or urow[1] is None or urow[2] != TERMS_VERSION:
+                    print(f"[BILLING checkout] blocked: terms not accepted uid={uid}")
+                    flash("Перед оплатой примите оферту в карточке «Тарифы».", "error")
                     return redirect(url_for("dashboard.index"))
                 cur.execute("SELECT nextval('billing_inv_seq');")
                 inv = cur.fetchone()[0]
@@ -55,6 +63,28 @@ def checkout():
         flash("Ошибка базы. Попробуйте позже.", "error")
         return redirect(url_for("dashboard.index"))
     return redirect(url)
+
+
+@billing_bp.route("/billing/accept-terms", methods=["POST"])
+@login_required
+@limiter.limit("5 per minute")
+def accept_terms():
+    if request.form.get("terms_accepted") != "1":
+        flash("Нужно отметить согласие с офертой.", "error")
+        return redirect(url_for("dashboard.index"))
+    try:
+        with db_session() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE users SET terms_accepted_at = NOW(), terms_version = %s WHERE id = %s;",
+                    (TERMS_VERSION, current_user.id),
+                )
+    except Exception as e:
+        print(f"[BILLING accept_terms] db error: {type(e).__name__}")
+        flash("Ошибка базы. Попробуйте позже.", "error")
+        return redirect(url_for("dashboard.index"))
+    flash("Оферта принята. Теперь можно оплатить тариф.", "success")
+    return redirect(url_for("dashboard.index"))
 
 
 @billing_bp.route("/billing/webhook", methods=["POST"])

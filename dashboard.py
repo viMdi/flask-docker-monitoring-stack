@@ -8,6 +8,7 @@ from flask_login import current_user, login_required
 
 import mailer
 from billing import billing_enabled, get_gateway
+from legal import TERMS_VERSION
 from models import can_check_ssl, can_publish_status_page, db_session, get_monitor_limit, get_uptime
 from utils import is_safe_url
 
@@ -25,6 +26,8 @@ def index():
     email = None
     email_verified_at = None
     billing_status = None
+    terms_accepted_at = None
+    terms_version = None
     inv_hint = (request.args.get("InvId") or "").strip()
     if not (inv_hint.isdigit() and len(inv_hint) <= 18):
         inv_hint = ""
@@ -38,12 +41,13 @@ def index():
                 )
                 monitors = cur.fetchall()
                 cur.execute(
-                    "SELECT email, email_verified_at, billing_status FROM users WHERE id = %s",
+                    "SELECT email, email_verified_at, billing_status, terms_accepted_at, terms_version "
+                    "FROM users WHERE id = %s",
                     (current_user.id,),
                 )
                 row = cur.fetchone()
                 if row:
-                    email, email_verified_at, billing_status = row
+                    email, email_verified_at, billing_status, terms_accepted_at, terms_version = row
                 if inv_hint:
                     cur.execute(
                         "SELECT p.status, p.plan_paid, u.subscription_end "
@@ -104,6 +108,9 @@ def index():
         monitors=monitors,
         can_publish=can_publish,
         can_ssl=can_check_ssl(current_user.plan),
+        terms_ok=terms_accepted_at is not None and terms_version == TERMS_VERSION,
+        terms_accepted_at=terms_accepted_at,
+        terms_version=terms_version,
         email=email,
         email_verified_at=email_verified_at,
         email_enabled=mailer.email_enabled(),
