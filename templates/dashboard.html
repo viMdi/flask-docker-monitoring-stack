@@ -272,30 +272,6 @@
             color: var(--success);
             border: 1px solid rgba(16, 185, 129, 0.2);
         }
-
-        .consent {
-            display: flex;
-            align-items: flex-start;
-            gap: 10px;
-            font-size: 13px;
-            color: var(--text-muted);
-            line-height: 1.5;
-            flex-basis: 100%;
-        }
-
-        .consent input[type="checkbox"] {
-            width: 16px;
-            height: 16px;
-            padding: 0;
-            margin-top: 2px;
-            flex: 0 0 auto;
-            accent-color: var(--accent);
-        }
-
-        .consent a {
-            color: var(--accent-dark);
-            text-decoration: underline;
-        }
     </style>
 </head>
 
@@ -347,11 +323,6 @@
                 <input type="email" name="email" placeholder="you@example.com" autocomplete="email"
                     value="{{ email or '' }}">
                 <button type="submit" class="btn-submit">Сохранить</button>
-                <label class="consent">
-                    <input type="checkbox" name="email_consent" value="1">
-                    <span>Даю согласие на обработку этого адреса для отправки уведомлений. Отозвать — удалить адрес. <a
-                            href="{{ url_for('legal.privacy') }}" target="_blank" rel="noopener">Политика</a></span>
-                </label>
             </form>
             <p style="color: var(--text-muted); font-size: 13px; margin-top: 12px;">
                 Пустое поле + «Сохранить» — удалить адрес.
