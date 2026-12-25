@@ -66,5 +66,8 @@
 			"source.fixAll.ruff": "never",
 			"source.organizeImports": "never"
 		}
-	}
+    },
+    "[html]": {
+        "editor.defaultFormatter": "vscode.html-language-features"
+    }
 }
